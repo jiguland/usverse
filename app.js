@@ -1626,6 +1626,8 @@
     renderTopbar();
     var onbEl = $('#onboarding');
     var needsOnb = !state.onboarded || !state.me || !state.me.birthDate;
+    var promoFoot = $('#promo-foot');
+    if (promoFoot) promoFoot.hidden = needsOnb;
     if (needsOnb) {
       if (!ui.onb) initOnb();
       $('#view').innerHTML = '';

@@ -50,7 +50,7 @@ node test_engine.js   # 94개 단언 통과 (일진 기준일·결정성·날짜
 - 아이콘 — 실제 **U** 캐릭터 벡터를 크림 `#FFFDF9` 배경에 올린 `icon-512.png` · `icon-192.png` · `apple-touch-icon.png`(180) · `favicon.png`(64)
 - **동적 아이콘** — 저장된 내 캐릭터+색으로 `apple-touch-icon`(180) · `icon`(64·192)을 canvas PNG data URL로 덮어쓴다(`app.js` · `applyCharacterIcon`). 설정의 `내 캐릭터 아이콘 저장`은 512×512 `usverse-icon-{캐릭터}.png`를 내려준다. 초기화하거나 캐릭터가 없으면 위 정적 파일로 폴백
   - iOS Safari: `apple-touch-icon` 동적 반영(홈 화면에 추가 시). Android Chrome WebAPK는 `manifest.json`의 정적 아이콘(U)을 쓰므로 동적 아이콘 미반영
-- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v6`)
+- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v7`)
 - **OG 이미지** — `og-image.png` (1200×630, 실제 캐릭터 벡터 + Pretendard) · `index.html`에 Open Graph / Twitter `summary_large_image` 메타 (`og:image`·`twitter:image`에 `?v=4` 버전 쿼리로 카카오톡 캐시 갱신 유도)
 
 ## 클라우드 (Supabase Free · $0/mo · Northeast Asia (Seoul))
@@ -86,7 +86,7 @@ cloud.js        Supabase 백엔드 클라이언트 (공개 publishable 키 · RP
 mbti.js         16유형 궁합 · 날짜 시드 자동 갱신
 vectors.js      A~Z × 5무드 SVG 벡터 130개 (viewBox 0 0 2000 2000)
 manifest.json   PWA 매니페스트
-sw.js           서비스 워커 (캐시 usverse-v6)
+sw.js           서비스 워커 (캐시 usverse-v7)
 icon-*.png · apple-touch-icon.png · favicon.png   PWA 아이콘
 og-image.png    공유 미리보기 이미지 (1200×630)
 test_engine.js  엔진 테스트 (node)
