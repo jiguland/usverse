@@ -74,7 +74,11 @@
     sheetOpen: false,
     sheetType: null,
     drawerOpen: false,
-    installPrompt: null
+    installPrompt: null,
+    friendCodeInput: '',
+    friendHint: '',
+    friendHintKind: '',
+    friendBusy: false
   };
 
   /* ───────── helpers ───────── */
@@ -612,13 +616,41 @@
     );
   }
 
+  /* ───────── 친구 코드(USV-####) ─────────
+   * usv 1234 · usv1234 · USV-1234 · 1234 → 모두 'USV-1234' 로 정리한다. 형식이 아니면 ''. */
+  var FRIEND_ADD_HINT = '상대의 친구 코드를 넣으면 서로의 어스에 바로 이어져요';
+  function normalizeFriendCode(raw) {
+    var s = String(raw == null ? '' : raw).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (s.indexOf('USV') === 0) s = s.slice(3);
+    if (!/^[0-9]{4}$/.test(s)) return '';
+    return 'USV-' + s;
+  }
+  function setFriendAddHint(msg, kind) {
+    ui.friendHint = msg || '';
+    ui.friendHintKind = kind || '';
+    var input = $('[data-field="friend.code"]');
+    if (input) input.classList.toggle('invalid', kind === 'err');
+    var hint = $('[data-friend-add-hint]');
+    if (hint) {
+      hint.textContent = ui.friendHint || FRIEND_ADD_HINT;
+      hint.className = 'friend-add-hint' + (kind === 'err' ? ' is-err' : kind === 'ok' ? ' is-ok' : '');
+    }
+  }
+  function refreshFriendAddUI() {
+    var btn = $('[data-action="add-friend-code"]');
+    if (btn) {
+      btn.disabled = !!ui.friendBusy;
+      btn.textContent = ui.friendBusy ? '추가 중…' : '추가';
+    }
+  }
+
   /* ───────── 어스 ───────── */
   function usHTML() {
-    var tabs = [['daily', '매일 궁합'], ['friends', '친구 관리'], ['mbti', 'MBTI 궁합']];
+    var tabs = [['friends', '친구 관리'], ['daily', '매일 궁합'], ['mbti', 'MBTI 궁합']];
     var body = ui.usTab === 'daily' ? usDailyHTML() : ui.usTab === 'friends' ? usFriendsHTML() : usMbtiHTML();
     var spin = cloudState.syncing ? ' spinning' : '';
     return '<div class="page-head">' +
-      '<div><h1 class="page-title">어스</h1><p class="page-sub">오늘 우리 사이</p></div>' +
+      '<div class="page-head-copy"><h1 class="page-title">어스</h1><p class="page-sub">오늘 우리 사이</p></div>' +
       '<button class="icon-btn cloud-refresh-btn' + spin + '" data-action="cloud-refresh" aria-label="새로고침" title="새로고침">' +
         '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4.6V9h-4.4"/></svg>' +
       '</button></div>' +
@@ -688,6 +720,14 @@
         '<div class="invite-link-box"><code>' + esc(url) + '</code><button class="copy-btn" data-action="copy-invite">복사</button></div>' +
         (state.me.friendCode ? '<div class="friend-code-row"><span>내 친구 코드</span><b>' + esc(state.me.friendCode) + '</b><button class="copy-btn" data-action="copy-friend-code">복사</button></div>' : '') +
         '<p class="foot-note" style="text-align:left;margin-top:6px">받은 사람이 친구 추가를 누르면 내 어스에도 자동으로 나타나요 · 클라우드 동기화</p>' +
+        '<div class="friend-add-box">' +
+          '<label class="friend-add-label" for="friend-code-input">코드로 친구 추가</label>' +
+          '<div class="friend-add-row">' +
+            '<input id="friend-code-input" class="text-input' + (ui.friendHintKind === 'err' ? ' invalid' : '') + '" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" placeholder="USV-1234" aria-label="친구 코드" data-field="friend.code" value="' + esc(ui.friendCodeInput || '') + '">' +
+            '<button class="friend-add-btn" data-action="add-friend-code"' + (ui.friendBusy ? ' disabled' : '') + '>' + (ui.friendBusy ? '추가 중…' : '추가') + '</button>' +
+          '</div>' +
+          '<p class="friend-add-hint' + (ui.friendHintKind === 'err' ? ' is-err' : ui.friendHintKind === 'ok' ? ' is-ok' : '') + '" data-friend-add-hint>' + esc(ui.friendHint || FRIEND_ADD_HINT) + '</p>' +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<h3>비친구 직접 등록 <span class="tag">혼자 몰래 보기</span></h3>' +
@@ -1146,6 +1186,7 @@
       yearBranch: hasZodiac ? cf.zodiac : undefined,
       zodiac: hasZodiac ? cf.zodiac : undefined,
       mbti: M.isValid(cf.mbti) ? cf.mbti : '',
+      friendCode: /^USV-[0-9]{4}$/.test(String(cf.friend_code || '')) ? cf.friend_code : '',
       addedAt: cf.since ? (Date.parse(cf.since) || Date.now()) : Date.now(),
       remote: true
     };
@@ -1164,11 +1205,11 @@
         if (state.friends[i].uid === cf.user_id || state.friends[i].id === nf.id) { cur = state.friends[i]; break; }
       }
       if (cur) {
-        var before = [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote].join('|');
+        var before = [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote, cur.friendCode].join('|');
         cur.id = nf.id; cur.uid = cf.user_id; cur.name = nf.name; cur.ch = nf.ch; cur.color = nf.color;
-        cur.pillar = nf.pillar; cur.yearBranch = nf.yearBranch; cur.zodiac = nf.zodiac; cur.mbti = nf.mbti;
+        cur.pillar = nf.pillar; cur.yearBranch = nf.yearBranch; cur.zodiac = nf.zodiac; cur.mbti = nf.mbti; cur.friendCode = nf.friendCode;
         cur.source = 'invite'; cur.remote = true;
-        if (before !== [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote].join('|')) changed++;
+        if (before !== [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote, cur.friendCode].join('|')) changed++;
       } else {
         state.friends.push(nf);
         changed++;
@@ -1325,6 +1366,73 @@
       saveState();
       toast(inv.n + '님을 추가했어요 · 연결되면 서로의 어스에 나타나요');
       safeRenderAfterSync();
+    });
+  }
+
+  /* ───────── 코드로 친구 추가 (USV-####) ─────────
+   * usverse_accept_invite 가 친구 코드를 inviter_id 로 받아 양방향 친구를 만든다. */
+  function addFriendByCode() {
+    if (ui.friendBusy) return;
+    var input = $('[data-field="friend.code"]');
+    var raw = input ? input.value : ui.friendCodeInput;
+    ui.friendCodeInput = raw || '';
+    var code = normalizeFriendCode(raw);
+    if (!code) {
+      setFriendAddHint('친구 코드는 USV-1234 형식이에요', 'err');
+      if (input && input.focus) { try { input.focus(); } catch (e) { /* ignore */ } }
+      return;
+    }
+    if (input) input.value = code;
+    ui.friendCodeInput = code;
+    if (state.me.friendCode && code === state.me.friendCode) {
+      setFriendAddHint('내 코드는 추가할 수 없어요', 'err');
+      return;
+    }
+    var known = state.friends.filter(function (f) { return f.friendCode && f.friendCode === code; })[0];
+    if (known) {
+      setFriendAddHint('이미 친구 목록에 있어요', 'err');
+      return;
+    }
+    if (!cloudReady() || navigator.onLine === false) {
+      setFriendAddHint('연결되면 다시 시도해 주세요', 'err');
+      return;
+    }
+    ui.friendBusy = true;
+    setFriendAddHint('', '');
+    refreshFriendAddUI();
+    ensureCloudId();
+    CL.upsertProfile(cloudProfileArgs()).then(function (res) {
+      if (res && res.profile && res.profile.friend_code) state.me.friendCode = res.profile.friend_code;
+      return CL.acceptInvite(state.me.userId, state.me.syncToken, code);
+    }).then(function (res) {
+      var inviter = res && res.inviter;
+      if (!inviter || !inviter.user_id) throw new Error('inviter_not_found');
+      var exists = state.friends.some(function (f) { return f.uid === inviter.user_id; });
+      if (exists) {
+        ui.friendBusy = false;
+        setFriendAddHint('이미 친구 목록에 있어요', 'err');
+        refreshFriendAddUI();
+        return;
+      }
+      var nf = cloudFriendToLocal(inviter);
+      state.friends.push(nf);
+      state.cloud.lastSyncAt = Date.now();
+      state.cloud.lastError = '';
+      saveState();
+      ui.friendBusy = false;
+      ui.friendCodeInput = '';
+      ui.friendHint = '';
+      ui.friendHintKind = '';
+      renderScreen();
+      toast(nf.name + '님과 친구가 됐어요 · 서로의 어스에 나타나요');
+      cloudSync({});
+    }).catch(function (err) {
+      ui.friendBusy = false;
+      var msg = (err && err.message) || '';
+      if (msg.indexOf('cannot_add_self') !== -1) setFriendAddHint('내 코드는 추가할 수 없어요', 'err');
+      else if (msg.indexOf('inviter_not_found') !== -1) setFriendAddHint('친구 코드를 다시 확인해 주세요', 'err');
+      else setFriendAddHint('연결되면 다시 시도해 주세요', 'err');
+      refreshFriendAddUI();
     });
   }
 
@@ -1542,6 +1650,7 @@
         var s = el.dataset.screen;
         closeDrawer();
         if (s === 'log') { ui.logDraftMood = undefined; ui.logDraftNote = undefined; ui.logMonth = null; }
+        if (s === 'us') { ui.usTab = 'daily'; state.settings.usTab = 'daily'; ui.friendHint = ''; ui.friendHintKind = ''; }
         if (s === 'settings') ui.settingsDraft = Object.assign({}, state.me);
         ui.screen = s;
         state.settings.screen = s;
@@ -1625,6 +1734,7 @@
         ui.usTab = el.dataset.tab;
         state.settings.usTab = ui.usTab;
         ui.multi = false; ui.selected = [];
+        ui.friendHint = ''; ui.friendHintKind = '';
         saveState();
         renderScreen();
         break;
@@ -1698,6 +1808,7 @@
           toast(ok ? '친구 코드를 복사했어요' : '복사하지 못했어요');
         });
         break;
+      case 'add-friend-code': addFriendByCode(); break;
       case 'cloud-refresh': {
         if (cloudState.syncing) break;
         cloudSync({ manual: true }).then(cloudSummaryToast);
@@ -1879,6 +1990,19 @@
     else if (field === 'manual.birthDate') { ui.manual.birthDate = val; syncManualZodiac(); }
     else if (field === 'manual.mbti') ui.manual.mbti = val;
     else if (field === 'logNote') ui.logDraftNote = val;
+    else if (field === 'friend.code') {
+      ui.friendCodeInput = val;
+      if (evtType === 'change') {
+        var nfc = normalizeFriendCode(val);
+        if (nfc) { el.value = nfc; ui.friendCodeInput = nfc; }
+      } else if (ui.friendHintKind === 'err') {
+        /* 다시 입력하기 시작하면 오류 표시를 지운다 */
+        ui.friendHint = ''; ui.friendHintKind = '';
+        el.classList.remove('invalid');
+        var fh = $('[data-friend-add-hint]');
+        if (fh) { fh.className = 'friend-add-hint'; fh.textContent = FRIEND_ADD_HINT; }
+      }
+    }
     else if (field === 'feedback.message') { if (ui.feedback) ui.feedback.message = val; }
     else return false;
     return true;
@@ -1902,6 +2026,9 @@
     if (e.key === 'Escape') {
       if (ui.sheetOpen) closeSheet();
       else if (ui.drawerOpen) closeDrawer();
+    } else if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.field === 'friend.code') {
+      e.preventDefault();
+      addFriendByCode();
     }
   });
 
@@ -1909,6 +2036,8 @@
   function init() {
     captureIconOriginals();
     initInviteFromUrl();
+    /* 어스에 들어오면 항상 매일 궁합(가운데 탭)을 기본으로 보여준다 */
+    if (ui.screen === 'us') { ui.usTab = 'daily'; state.settings.usTab = 'daily'; }
     render();
     if (state.onboarded && state.me && ui.pendingInvite) showInviteSheet(ui.pendingInvite);
     else if (state.onboarded && state.me) setTimeout(maybeShowInstallPrompt, 650);
