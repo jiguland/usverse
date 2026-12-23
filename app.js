@@ -271,15 +271,17 @@
   /* ───────── 오비트 링 ─────────
    * 5개 무드 조각이 8°씩 같은 간격으로 360°를 빈틈없이 채운다.
    * 위(12시)부터 시계방향: 완전 행복(happy) → 괜찮음(ok) → 기본(basic) → 시무룩(gloomy) → 녹아내림(melted)
-   * 노브는 항상 현재 무드 조각 안에서만 움직이고, 배지는 그 조각 정중앙에 붙는다. */
+   * 노브는 항상 현재 무드 조각 안에서만 움직이고, 배지는 그 조각 정중앙에 붙는다.
+   * 무드 글자 라벨은 그리지 않고(face 아이콘만), 활성 배지는 검은 테두리 대신 파스텔 헤일로로 표시.
+   * 노브(반경 104)와 배지(반경 141 + 헤일로) 사이에는 항상 5px 이상의 여유를 둔다. */
   var RING_BANDS = [
-    { key: 'happy', label: '완전 행복', lo: 88, hi: 100, color: '#FFA79B' },
-    { key: 'ok', label: '괜찮음', lo: 76, hi: 87, color: '#F3D98B' },
-    { key: 'basic', label: '기본', lo: 60, hi: 75, color: '#A9CFF7' },
-    { key: 'gloomy', label: '시무룩', lo: 46, hi: 59, color: '#B7C5FA' },
-    { key: 'melted', label: '녹아내림', lo: 0, hi: 45, color: '#D9C3F4' }
+    { key: 'happy', label: '완전 행복', lo: 88, hi: 100, color: '#FFA79B', halo: 'rgba(255,167,155,.40)' },
+    { key: 'ok', label: '괜찮음', lo: 76, hi: 87, color: '#F3D98B', halo: 'rgba(243,217,139,.45)' },
+    { key: 'basic', label: '기본', lo: 60, hi: 75, color: '#A9CFF7', halo: 'rgba(169,207,247,.48)' },
+    { key: 'gloomy', label: '시무룩', lo: 46, hi: 59, color: '#B7C5FA', halo: 'rgba(183,197,250,.48)' },
+    { key: 'melted', label: '녹아내림', lo: 0, hi: 45, color: '#D9C3F4', halo: 'rgba(217,195,244,.48)' }
   ];
-  var ORBIT_R = 112, ORBIT_BADGE_R = 141, ORBIT_BOX = 300;
+  var ORBIT_R = 104, ORBIT_BADGE_R = 141, ORBIT_BOX = 300, ORBIT_KNOB_R = 7.5;
 
   function polar(cx, cy, r, deg) {
     var rad = (deg - 90) * Math.PI / 180;
@@ -308,7 +310,7 @@
     }).join('');
     var kp = polar(cx, cy, r, ringKnobAngle(score, moodKey));
     return '<svg class="orbit-svg" viewBox="0 0 300 300" aria-hidden="true">' + arcs +
-      '<circle class="orbit-knob" cx="' + kp.x.toFixed(1) + '" cy="' + kp.y.toFixed(1) + '" r="9.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>' +
+      '<circle class="orbit-knob" cx="' + kp.x.toFixed(1) + '" cy="' + kp.y.toFixed(1) + '" r="' + ORBIT_KNOB_R + '" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.8"/>' +
       '</svg>';
   }
   function orbitBadgesHTML(moodKey) {
@@ -317,8 +319,8 @@
       var rad = (i * 72) * Math.PI / 180;
       var x = 50 + (ORBIT_BADGE_R * Math.sin(rad)) / ORBIT_BOX * 100;
       var y = 50 - (ORBIT_BADGE_R * Math.cos(rad)) / ORBIT_BOX * 100;
-      return '<div class="orbit-badge' + (i === active ? ' is-active' : '') + '" style="left:' + x.toFixed(2) + '%;top:' + y.toFixed(2) + '%" role="img" aria-label="' + b.label + '">' +
-        faceSVG(b.key) + '<span class="ob-label' + (i === 0 ? ' ob-label-side' : '') + '">' + b.label + '</span></div>';
+      return '<div class="orbit-badge' + (i === active ? ' is-active' : '') + '" style="left:' + x.toFixed(2) + '%;top:' + y.toFixed(2) + '%;--halo:' + b.halo + '" role="img" aria-label="' + b.label + '">' +
+        faceSVG(b.key) + '</div>';
     }).join('');
   }
 
@@ -442,13 +444,14 @@
     var friendSub = state.friends.length ? '친구 ' + state.friends.length + '명 오늘 궁합 갱신 완료' : '아직 등록한 친구가 없어요';
     var pencil = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-1 10.4-10.4a2 2 0 0 0 0-2.8l-.4-.4a2 2 0 0 0-2.8 0L5 15.8 4 20z"/><path d="M14.2 6.4l3.4 3.4"/></svg>';
     var heart = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/></svg>';
-    var diaryBlock = tlog
+    var diaryItem = tlog
       ? '<div class="notif-item"><span class="ni-ico">' + charSVG(state.me.ch, tlog.mood, state.me.color) + '</span>' +
-          '<span class="ni-body"><b>오늘 기록 완료</b><span>' + (tlog.note ? '“' + esc(tlog.note) + '”' : '한 줄 메모는 없어요') + '</span></span></div>' +
-        '<button class="ghost-btn notif-btn" data-action="bell-go-log">오늘 기록 보기</button>'
+          '<span class="ni-body"><b>오늘 기록 완료</b><span>' + (tlog.note ? '“' + esc(tlog.note) + '”' : '한 줄 메모는 없어요') + '</span></span></div>'
       : '<div class="notif-item"><span class="ni-ico ni-plain">' + pencil + '</span>' +
-          '<span class="ni-body"><b>오늘 한 줄 기록 남기기</b><span>선택이에요 · 안 남겨도 돼요</span></span></div>' +
-        '<button class="primary-btn notif-btn" data-action="bell-go-log">오늘 한 줄 기록 남기기</button>';
+          '<span class="ni-body"><b>오늘 한 줄 기록 남기기</b><span>선택이에요 · 안 남겨도 돼요</span></span></div>';
+    var diaryBtn = tlog
+      ? '<button class="ghost-btn notif-btn" data-action="bell-go-log">오늘 기록 보기</button>'
+      : '<button class="primary-btn notif-btn" data-action="bell-go-log">오늘 한 줄 기록 남기기</button>';
     return '<div class="sheet-handle"></div>' +
       '<div class="sheet-head"><h2>알림</h2><button class="icon-btn" data-action="sheet-close" aria-label="닫기">✕</button></div>' +
       '<p class="sheet-desc">' + S.dateLabel(t) + ' · 이 기기에 저장된 오늘 알림이에요.</p>' +
@@ -459,8 +462,9 @@
           '<span class="ni-body"><b>오늘의 MBTI 16유형 갱신 완료</b><span>' + esc(mbtiSub) + '</span></span></div>' +
         '<div class="notif-item"><span class="ni-ico ni-plain">' + heart + '</span>' +
           '<span class="ni-body"><b>오늘의 궁합</b><span>' + esc(friendSub) + '</span></span></div>' +
+        diaryItem +
       '</div>' +
-      diaryBlock +
+      diaryBtn +
       '<p class="foot-note">오늘 하루 기준 알림이에요</p>';
   }
 
@@ -495,8 +499,9 @@
     var env = installEnv();
     var canPrompt = !!deferredInstall;
     var note = '주소창의 설치 아이콘 또는 브라우저 메뉴에서 홈 화면에 추가할 수 있어요.';
-    if (env === 'ios') note = '공유(↑) → 홈 화면에 추가';
-    else if (env === 'inapp') note = '우하단 ⋮ → 다른 브라우저로 열기 후 설치';
+    var hint = '주소를 붙여 넣어 연 뒤, 브라우저 메뉴(⋮) → 홈 화면에 추가';
+    if (env === 'ios') { note = '공유(↑) → 홈 화면에 추가'; hint = 'Safari 하단 공유(↑) → 홈 화면에 추가'; }
+    else if (env === 'inapp') { note = '우하단 ⋮ → 다른 브라우저로 열기 후 설치'; hint = '우하단 ⋮ → 다른 브라우저로 열기 → 복사한 주소를 붙여넣기'; }
     else if (canPrompt) note = '홈 화면에 추가하면 앱처럼 바로 열려요.';
     var ico = iconDataUrl(state.me.ch, state.me.color, 128);
     return '<div class="sheet-handle"></div>' +
@@ -505,7 +510,8 @@
         '<div class="install-ico"><img src="' + ico + '" alt="usverse 앱 아이콘"></div>' +
         '<div class="install-copy"><b>앱처럼 바로 열 수 있어요.</b><span>' + note + '</span></div>' +
       '</div>' +
-      (canPrompt ? '<button class="primary-btn" data-action="install-accept">홈 화면에 추가</button>' : '') +
+      '<button class="primary-btn install-cta" data-action="install-cta">홈 화면에 추가하기</button>' +
+      '<div class="install-hint" data-install-hint hidden><b>주소를 복사했어요</b><span>' + hint + '</span></div>' +
       '<div class="install-actions">' +
         '<button class="chip-btn" data-action="install-today">오늘 그만 보기</button>' +
         '<button class="chip-btn" data-action="install-never">다시 보지 않기</button>' +
@@ -541,7 +547,6 @@
         '<span class="wd-num">' + d.getDate() + (isToday ? ticksSVG() : '') + '</span>' +
         (stampMood ? '<span class="wd-stamp ' + (isToday ? (log ? 'is-manual' : 'is-auto') : '') + '">' + charSVG(state.me.ch, stampMood, state.me.color) + '</span>'
              : (ds > t ? '<span class="wd-dot"></span>' : '<span class="wd-dot is-blank"></span>')) +
-        (isToday ? '<span class="wd-score">' + f.score + '점</span>' : '') +
         '</div>';
     }
     return h;
@@ -875,7 +880,6 @@
       cells += '<button class="cal-cell ' + (log ? 'has-log' : '') + ' ' + (isToday ? 'is-today' : '') + ' ' + (isToday && !log ? 'has-auto' : '') + '" ' + (action ? 'data-action="' + action + '" ' : '') + 'data-date="' + ds + '" ' + (action ? '' : 'tabindex="-1"') + '>' +
         '<span class="cal-num">' + d + '</span>' +
         (mood ? '<span class="cal-char">' + charSVG(state.me.ch, mood, state.me.color) + '</span>' : '') +
-        (isToday ? '<span class="cal-meta"><span class="cal-score">' + tf.score + '점</span>' + (log ? '' : '<span class="cal-auto">자동</span>') + '</span>' : '') +
         '</button>';
     }
     var tlog = state.logs[t];
@@ -895,7 +899,7 @@
       '<div class="cal">' + cells + '</div>' +
       '<div class="card log-today-card">' +
         '<h3>오늘의 기분 <span>' + S.dateLabel(t) + '</span></h3>' +
-        (tlog ? '' : '<p class="log-auto-hint">오늘 칸에는 오늘 캐릭터와 점수가 자동으로 들어가 있어요 · 아래에서 한 줄 일기를 따로 남길 수 있어요</p>') +
+        (tlog ? '' : '<p class="log-auto-hint">오늘 칸에는 오늘 캐릭터가 자동으로 들어가 있어요 · 아래에서 한 줄 일기를 따로 남길 수 있어요</p>') +
         '<div class="mood-row">' + moodBtns + '</div>' +
         '<input class="text-input" type="text" maxlength="60" placeholder="오늘 한 줄 (선택)" data-field="logNote" value="' + esc(noteVal) + '">' +
         '<div class="log-save-row"><button class="primary-btn" data-action="save-log">' + (tlog ? '다시 저장' : '저장') + '</button></div>' +
@@ -1070,13 +1074,15 @@
   }
 
   /* ───────── 초대 ───────── */
-  function inviteUrl() {
-    if (!state.me) return '';
+  function appBaseUrl() {
     var base = (location.origin && location.origin !== 'null')
       ? (location.origin + location.pathname.replace(/index\.html$/, ''))
       : 'https://jiguland.github.io/usverse/';
-    base = base.replace(/\/?$/, '/');
-    return base + '?invite=' + S.encodeInvite(state.me);
+    return base.replace(/\/?$/, '/');
+  }
+  function inviteUrl() {
+    if (!state.me) return '';
+    return appBaseUrl() + '?invite=' + S.encodeInvite(state.me);
   }
   function showInviteSheet(inv) {
     openSheet('<div class="sheet-handle"></div>' +
@@ -1237,9 +1243,19 @@
         closeSheet();
         toast('다시 띄우지 않을게요');
         break;
+      case 'install-cta':
       case 'install-accept': {
         var ip = deferredInstall;
-        if (!ip) break;
+        if (!ip) {
+          /* 네이티브 설치 창이 없는 환경(인앱·iOS·PC 등): 주소를 복사하고 인라인 설치 안내를 펼친다 */
+          copyText(appBaseUrl()).then(function (ok) {
+            var sh = $('#sheet');
+            var hintEl = sh ? sh.querySelector('[data-install-hint]') : null;
+            if (hintEl) hintEl.hidden = false;
+            toast(ok ? '주소를 복사했어요 · Chrome/Safari에서 열어 주세요' : '주소를 복사하지 못했어요 · 주소창 주소를 이용해 주세요');
+          });
+          break;
+        }
         deferredInstall = null;
         try { ip.prompt(); } catch (e) { /* ignore */ }
         var choice = ip.userChoice;
