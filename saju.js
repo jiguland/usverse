@@ -166,8 +166,8 @@
   function hourFromTimeStr(timeStr) {
     var m = /^(\d{1,2}):(\d{1,2})$/.exec(String(timeStr || '').trim());
     if (!m) return null;
-    var h = +m[1];
-    if (h < 0 || h > 23) return null;
+    var h = +m[1], mi = +m[2];
+    if (h < 0 || h > 23 || mi < 0 || mi > 59) return null;
     return h;
   }
 
@@ -237,6 +237,11 @@
   }
 
   /* ───────────────────────── 오늘 일진 ───────────────────────── */
+  function dayPillar(dateStr) {
+    var p = parseDateStr(dateStr);
+    if (!p) return null;
+    return pillarFromIndex(dayPillarIndex(p.y, p.m, p.d));
+  }
   function todayInfo(dateStr) {
     var p = parseDateStr(dateStr);
     var day = pillarFromIndex(dayPillarIndex(p.y, p.m, p.d));
@@ -252,12 +257,12 @@
   /* ───────────────────────── 점수 → 말투 ───────────────────────── */
   function verdictForScore(s) {
     if (s >= 90) return '좋은 기운 가득';
-    if (s >= 82) return '흐름이 좋아';
+    if (s >= 82) return '좋은 흐름';
     if (s >= 74) return '무난한 하루';
-    if (s >= 66) return '가볍게 시작';
+    if (s >= 66) return '가벼운 출발';
     if (s >= 58) return '속도 조절';
     if (s >= 50) return '잠시 멈춤';
-    return '무리 금지';
+    return '무리 금물';
   }
   function gradeOfScore(s) {
     if (s >= 90) return '최고';
@@ -276,7 +281,7 @@
     if (s >= 88) return '찰떡 호흡';
     if (s >= 78) return '좋은 흐름';
     if (s >= 66) return '무난한 사이';
-    if (s >= 54) return '가볍게 대화';
+    if (s >= 54) return '가벼운 대화';
     if (s >= 44) return '속도 차이 주의';
     return '잠시 멈춤';
   }
@@ -295,11 +300,11 @@
 
   /* ───────────────────────── 오늘의 운세 ───────────────────────── */
   var SUB_META = {
-    money: { label: '금전', high: ['작게 씀', '알뜰하게'], mid: ['지출 가봐', '현금만'], low: ['지출 주의', '약속 비우기'] },
-    work: { label: '일', high: ['밀어붙이기', '집중 잘 됨'], mid: ['작게 시작', '순서대로'], low: ['정리하기', '한 박자 쉼'] },
-    love: { label: '연애', high: ['먼저 말 걸기', '솔직하게'], mid: ['가볍게 대화', '안부 묻기'], low: ['조용히 지켜보기', '기대 낮추기'] },
-    relation: { label: '관계', high: ['연락 널리', '먼저 손 내밀기'], mid: ['가볍게 대화', '웃으며 넘기기'], low: ['조용히 듣기', '거리두기'] },
-    condition: { label: '컨디션', high: ['산책하기', '야외로'], mid: ['물 많이', '스트레칭'], low: ['오늘은 휴식', '일찍 자기'] }
+    money: { label: '금전', high: ['지출 양호', '작은 횡재'], mid: ['지출 절약', '가계부 점검'], low: ['충동지출 주의', '결제 보류'] },
+    work: { label: '일', high: ['우선순위 집중', '협업 유리'], mid: ['순서대로', '속도 유지'], low: ['아이디어 메모', '마감 체크'] },
+    love: { label: '연애', high: ['감정 표현', '먼저 인사'], mid: ['안부 연락', '대화 추천'], low: ['거리 조절', '여유 있게'] },
+    relation: { label: '관계', high: ['만남 추천', '가벼운 대화'], mid: ['경청 우선', '답장 여유'], low: ['오해 주의', '혼자 시간'] },
+    condition: { label: '컨디션', high: ['가벼운 산책', '스트레칭'], mid: ['수분 보충', '카페인 조절'], low: ['충분한 휴식', '일찍 취침'] }
   };
   var SUB_KEYS = ['money', 'work', 'love', 'relation', 'condition'];
 
@@ -368,9 +373,9 @@
 
     // 오늘 한마디 (단답)
     var oneLinerPool = {
-      high: ['기회는 짧게', '먼저 움직여', '웃으면 풀려', '작은 행운'],
-      mid: ['평소대로', '한 박자 쉬어', '무리만 말기', '정리 한 번'],
-      low: ['오늘은 쉬어', '결정 미루기', '말 줄이기', '일찍 마무리']
+      high: ['기회 포착', '선제 행동', '긍정의 한마디', '작은 행운'],
+      mid: ['평소대로', '한 박자 여유', '무리 금물', '정리 한 번'],
+      low: ['휴식 우선', '결정 보류', '발언 신중', '일찍 마무리']
     };
     var oneLiner = pick(oneLinerPool[bandOf(score)], seedBase + '|oneliner');
 
@@ -450,10 +455,10 @@
     return 'x:' + (person.name || fallback || '?') + ':' + (person.ch || '');
   }
 
-  var CAUTIONS = ['말 빠르게 X', '지출은 각자', '고집 부리지 않기', '서운한 티 X', '약속 시간 엄수', '과한 장난 X', '결정 미루기', '한 박자 쉼'];
-  var ACTIONS = ['커피 한 잔', '산책 같이', '먼저 말 걸기', '칭찬 한마디', '짧게 만나기', '긴 얘기 피하기', '같이 먹기', '사진 한 장'];
-  var GROUP_CAUTIONS = ['한 명씩 말하기', '역할 나누기', '약속 시간 엄수', '결정은 빠르게', '지출은 각자', '짧게 만나기'];
-  var GROUP_ACTIONS = ['역할 나누기', '한 명씩 말하기', '가볍게 모이기', '기념사진 찍기', '짧게 만나기', '먼저 연락하기'];
+  var CAUTIONS = ['발언 신중', '지출은 각자', '고집 주의', '서운한 티 금지', '시간 엄수', '과한 장난 금지', '결정 보류', '한 박자 여유'];
+  var ACTIONS = ['커피 한 잔', '함께 산책', '먼저 인사', '칭찬 한마디', '짧은 만남', '긴 대화 자제', '함께 식사', '사진 한 장'];
+  var GROUP_CAUTIONS = ['한 명씩 발언', '역할 분담', '시간 엄수', '결정은 신속히', '지출은 각자', '짧은 만남'];
+  var GROUP_ACTIONS = ['역할 분담', '한 명씩 발언', '가벼운 모임', '기념사진 한 장', '짧은 만남', '먼저 연락'];
 
   function compatBetween(personA, personB, dateStr, salt) {
     var t = todayInfo(dateStr).day;
@@ -597,8 +602,8 @@
     if (score >= 84) verdict = '찰떡 모임';
     else if (score >= 72) verdict = '화기애애';
     else if (score >= 60) verdict = '무난한 모임';
-    else if (score >= 48) verdict = '역할 나누기';
-    else verdict = '짧게 만나기';
+    else if (score >= 48) verdict = '역할 분담';
+    else verdict = '짧은 만남';
     var seed = dateStr + '|group|' + members.map(function (m) { return pairIdOf(m, '?'); }).join(',');
     return {
       dateStr: dateStr,
@@ -686,6 +691,7 @@
     elementRelation: elementRelation,
     branchRelation: branchRelation,
     todayInfo: todayInfo,
+    dayPillar: dayPillar,
     dailyFortune: dailyFortune,
     pairCompatibility: pairCompatibility,
     compatBetween: compatBetween,

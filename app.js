@@ -31,7 +31,7 @@
       me: null,
       friends: [],
       logs: {},
-      settings: { theme: 'light', ring: true, screen: 'main', usTab: 'daily' }
+      settings: { theme: 'light', ring: true, screen: 'main', usTab: 'daily', bellSeen: '', installSnoozeUntil: 0, installNever: false }
     };
   }
   function loadState() {
@@ -68,7 +68,9 @@
     manual: null,
     pendingInvite: null,
     sheetOpen: false,
-    drawerOpen: false
+    sheetType: null,
+    drawerOpen: false,
+    installPrompt: null
   };
 
   /* ───────── helpers ───────── */
@@ -87,6 +89,55 @@
   function subColor(s) { return s >= 78 ? '#8FD0A8' : s >= 55 ? '#F0D184' : '#FFA79B'; }
   function randomChar() { return CHARS[Math.floor(Math.random() * CHARS.length)]; }
   function randomPalette() { return PALETTE[Math.floor(Math.random() * PALETTE.length)].hex; }
+  function zodiacFromBirth(birthDate) {
+    if (!birthDate || !S.parseDateStr(birthDate)) return null;
+    var b = S.pillarsFromBirth(birthDate, '');
+    if (!b) return null;
+    return { index: b.year.branch, name: b.year.zodiac };
+  }
+  /* 태어난 시간: 1446·0930·9:30·14:46 모두 HH:MM로 정리, 비어 있으면 '' (선택) */
+  function normalizeBirthTime(raw) {
+    var s = String(raw || '').trim();
+    if (!s) return '';
+    var h, mi;
+    if (s.indexOf(':') !== -1) {
+      var parts = s.split(':');
+      if (parts.length > 2) return null;
+      var hd = (parts[0] || '').replace(/[^0-9]/g, '');
+      var md = (parts[1] || '').replace(/[^0-9]/g, '');
+      if (!hd) return null;
+      h = Number(hd);
+      mi = md === '' ? 0 : Number(md);
+    } else {
+      var digits = s.replace(/[^0-9]/g, '');
+      if (!digits) return '';
+      if (digits.length <= 2) { h = Number(digits); mi = 0; }
+      else if (digits.length === 3) { h = Number(digits.slice(0, 1)); mi = Number(digits.slice(1)); }
+      else if (digits.length === 4) { h = Number(digits.slice(0, 2)); mi = Number(digits.slice(2)); }
+      else return null;
+    }
+    if (!(h >= 0 && h <= 23) || !(mi >= 0 && mi <= 59)) return null;
+    return pad2(h) + ':' + pad2(mi);
+  }
+  function autoFormatTime(raw) {
+    var s = String(raw || '');
+    if (s.indexOf(':') !== -1) return s;
+    var digits = s.replace(/[^0-9]/g, '').slice(0, 4);
+    if (digits.length === 4) return digits.slice(0, 2) + ':' + digits.slice(2);
+    return digits;
+  }
+  function showTimeHint(target, show) {
+    var h = $('[data-time-hint="' + target + '"]');
+    if (h) h.hidden = !show;
+  }
+  function timeFieldHTML(target, value) {
+    return '<div class="time-row">' +
+        '<input class="text-input" type="text" inputmode="numeric" autocomplete="off" maxlength="5" placeholder="예: 14:46" data-field="' + target + '.birthTime" value="' + esc(value || '') + '">' +
+        '<button type="button" class="chip-btn time-clear" data-action="time-clear" data-target="' + target + '">모름</button>' +
+      '</div>' +
+      '<p class="field-hint" data-time-hint="' + target + '" hidden>시간은 00:00~23:59 사이로 입력해 주세요</p>' +
+      '<p class="field-hint time-guide">숫자만 1446처럼 입력해도 14:46으로 맞춰져요 · 모르면 모름</p>';
+  }
 
   /* ───────── 캐릭터 SVG ───────── */
   function charSVG(ch, mood, color, cls) {
@@ -211,36 +262,64 @@
     var st = 'fill="none" stroke="#3A3330" stroke-width="1.9" stroke-linecap="round"';
     function dot(x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="1.7" fill="#3A3330"/>'; }
     if (kind === 'happy') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#FFD3BF"/><path d="M10.4 14.6q2.3-2.6 4.6 0" ' + st + '/><path d="M17 14.6q2.3-2.6 4.6 0" ' + st + '/><path d="M11.8 18.7q4.2 4 8.4 0" ' + st + '/></svg>';
-    if (kind === 'smile') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#FFEFA3"/>' + dot(11.6, 14.8) + dot(20.4, 14.8) + '<path d="M12.2 19q3.8 3.3 7.6 0" ' + st + '/></svg>';
-    if (kind === 'neutral') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#C7E5FF"/>' + dot(11.6, 15) + dot(20.4, 15) + '<path d="M12.6 20h6.8" ' + st + '/></svg>';
-    return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#DDD0FF"/><path d="M10.6 15.4q2.2 1.9 4.4 0" ' + st + '/><path d="M17 15.4q2.2 1.9 4.4 0" ' + st + '/><path d="M13.6 20q2.4 1.5 4.8 0" ' + st + '/></svg>';
+    if (kind === 'ok') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#FFEFA3"/>' + dot(11.6, 14.8) + dot(20.4, 14.8) + '<path d="M12.2 19q3.8 3.3 7.6 0" ' + st + '/></svg>';
+    if (kind === 'basic') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#C7E5FF"/>' + dot(11.6, 15) + dot(20.4, 15) + '<path d="M12.6 20h6.8" ' + st + '/></svg>';
+    if (kind === 'gloomy') return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#DDD0FF"/><path d="M10.6 15.4q2.2 1.9 4.4 0" ' + st + '/><path d="M17 15.4q2.2 1.9 4.4 0" ' + st + '/><path d="M13.6 20q2.4 1.5 4.8 0" ' + st + '/></svg>';
+    return '<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="#CBE0C9"/><path d="M10.6 15h4.2" ' + st + '/><path d="M17.2 15h4.2" ' + st + '/><path d="M12.2 20.2q1.9 1.6 3.8 0t3.8 0" ' + st + '/></svg>';
   }
 
-  /* ───────── 오비트 링 ───────── */
+  /* ───────── 오비트 링 ─────────
+   * 5개 무드 조각이 8°씩 같은 간격으로 360°를 빈틈없이 채운다.
+   * 위(12시)부터 시계방향: 완전 행복(happy) → 괜찮음(ok) → 기본(basic) → 시무룩(gloomy) → 녹아내림(melted)
+   * 노브는 항상 현재 무드 조각 안에서만 움직이고, 배지는 그 조각 정중앙에 붙는다. */
+  var RING_BANDS = [
+    { key: 'happy', label: '완전 행복', lo: 88, hi: 100, color: '#FFA79B' },
+    { key: 'ok', label: '괜찮음', lo: 76, hi: 87, color: '#F3D98B' },
+    { key: 'basic', label: '기본', lo: 60, hi: 75, color: '#A9CFF7' },
+    { key: 'gloomy', label: '시무룩', lo: 46, hi: 59, color: '#B7C5FA' },
+    { key: 'melted', label: '녹아내림', lo: 0, hi: 45, color: '#D9C3F4' }
+  ];
+  var ORBIT_R = 112, ORBIT_BADGE_R = 141, ORBIT_BOX = 300;
+
   function polar(cx, cy, r, deg) {
     var rad = (deg - 90) * Math.PI / 180;
     return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
   }
-  function orbitRingSVG(score) {
-    var cx = 150, cy = 150, r = 118;
-    var cols = ['#FFA79B', '#F3D98B', '#A9CFF7', '#B7C5FA', '#D9C3F4'];
-    var segs = [[6, 60], [68, 122], [130, 184], [192, 246], [254, 308]];
-    function arc(a0, a1) {
-      var p0 = polar(cx, cy, r, a0), p1 = polar(cx, cy, r, a1);
-      return 'M' + p0.x.toFixed(1) + ' ' + p0.y.toFixed(1) + 'A' + r + ' ' + r + ' 0 0 1 ' + p1.x.toFixed(1) + ' ' + p1.y.toFixed(1);
-    }
-    var ka = 6 + (Math.max(0, Math.min(100, score)) / 100) * 302;
-    var kp = polar(cx, cy, r, ka);
-    return '<svg class="orbit-svg" viewBox="0 0 300 300" aria-hidden="true">' +
-      segs.map(function (s, i) { return '<path d="' + arc(s[0], s[1]) + '" fill="none" stroke="' + cols[i] + '" stroke-width="13" stroke-linecap="round"/>'; }).join('') +
-      '<circle cx="' + kp.x.toFixed(1) + '" cy="' + kp.y.toFixed(1) + '" r="9.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>' +
+  function ringBandIndex(moodKey) {
+    for (var i = 0; i < RING_BANDS.length; i++) if (RING_BANDS[i].key === moodKey) return i;
+    return 2;
+  }
+  function ringKnobAngle(score, moodKey) {
+    var i = ringBandIndex(moodKey);
+    var b = RING_BANDS[i];
+    var s = Math.max(0, Math.min(100, Number(score) || 0));
+    var clamped = Math.max(b.lo, Math.min(b.hi, s));
+    var t = b.hi === b.lo ? 0.5 : (clamped - b.lo) / (b.hi - b.lo);
+    return i * 72 + (-18 + t * 36);
+  }
+  function orbitRingSVG(score, moodKey) {
+    var cx = 150, cy = 150, r = ORBIT_R;
+    var active = ringBandIndex(moodKey);
+    var arcs = RING_BANDS.map(function (b, i) {
+      var c = i * 72;
+      var p0 = polar(cx, cy, r, c - 32), p1 = polar(cx, cy, r, c + 32);
+      var d = 'M' + p0.x.toFixed(1) + ' ' + p0.y.toFixed(1) + 'A' + r + ' ' + r + ' 0 0 1 ' + p1.x.toFixed(1) + ' ' + p1.y.toFixed(1);
+      return '<path class="orbit-arc' + (i === active ? ' is-active' : '') + '" d="' + d + '" fill="none" stroke="' + b.color + '" stroke-width="13" stroke-linecap="round"/>';
+    }).join('');
+    var kp = polar(cx, cy, r, ringKnobAngle(score, moodKey));
+    return '<svg class="orbit-svg" viewBox="0 0 300 300" aria-hidden="true">' + arcs +
+      '<circle class="orbit-knob" cx="' + kp.x.toFixed(1) + '" cy="' + kp.y.toFixed(1) + '" r="9.5" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>' +
       '</svg>';
   }
-  function activeBadgeOf(mood) {
-    if (mood === 'happy') return 'happy';
-    if (mood === 'ok') return 'ok';
-    if (mood === 'basic') return 'basic';
-    return 'gloomy';
+  function orbitBadgesHTML(moodKey) {
+    var active = ringBandIndex(moodKey);
+    return RING_BANDS.map(function (b, i) {
+      var rad = (i * 72) * Math.PI / 180;
+      var x = 50 + (ORBIT_BADGE_R * Math.sin(rad)) / ORBIT_BOX * 100;
+      var y = 50 - (ORBIT_BADGE_R * Math.cos(rad)) / ORBIT_BOX * 100;
+      return '<div class="orbit-badge' + (i === active ? ' is-active' : '') + '" style="left:' + x.toFixed(2) + '%;top:' + y.toFixed(2) + '%" role="img" aria-label="' + b.label + '">' +
+        faceSVG(b.key) + '<span class="ob-label' + (i === 0 ? ' ob-label-side' : '') + '">' + b.label + '</span></div>';
+    }).join('');
   }
 
   /* ───────── 테마 ───────── */
@@ -267,13 +346,14 @@
   }
 
   /* ───────── 시트 · 드로어 ───────── */
-  function openSheet(html) {
+  function openSheet(html, type) {
     var sheet = $('#sheet'), ov = $('#sheet-overlay');
     sheet.innerHTML = html;
     sheet.hidden = false;
     ov.hidden = false;
     document.body.classList.add('lock');
     ui.sheetOpen = true;
+    ui.sheetType = type || null;
     requestAnimationFrame(function () { sheet.classList.add('open'); ov.classList.add('show'); });
     sheet.scrollTop = 0;
   }
@@ -288,6 +368,7 @@
     sheet.classList.remove('open');
     ov.classList.remove('show');
     ui.sheetOpen = false;
+    ui.sheetType = null;
     if (!ui.drawerOpen) document.body.classList.remove('lock');
     setTimeout(function () {
       if (!ui.sheetOpen) { sheet.hidden = true; ov.hidden = true; sheet.innerHTML = ''; }
@@ -324,23 +405,127 @@
 
   /* ───────── 상단 바 ───────── */
   function renderTopbar() {
-    var logged = !!state.logs[todayStr()];
+    var t = todayStr();
+    var logged = !!state.logs[t];
+    var unseen = state.settings.bellSeen !== t;
     $('#topbar').innerHTML =
       '<button class="icon-btn" data-action="open-drawer" aria-label="메뉴">' +
         '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>' +
       '</button>' +
       '<span class="brand">usverse</span>' +
-      '<button class="icon-btn bell-btn" data-action="bell" aria-label="오늘 기록 알림">' +
+      '<button class="icon-btn bell-btn" data-action="bell" aria-label="알림">' +
         '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 1 1 12 0v5.5l1.6 1.9H4.4z"/><path d="M10 20.3a2.1 2.1 0 0 0 4 0"/></svg>' +
-        (logged ? '' : '<span class="bell-dot"></span>') +
+        (logged || !unseen ? '' : '<span class="bell-dot"></span>') +
       '</button>';
+  }
+
+  /* ───────── 알림 시트 ───────── */
+  function openBellSheet() {
+    var t = todayStr();
+    if (state.settings.bellSeen !== t) {
+      state.settings.bellSeen = t;
+      saveState();
+    }
+    openSheet(bellSheetHTML());
+    renderTopbar();
+  }
+  function bellSheetHTML() {
+    var t = todayStr();
+    var f = S.dailyFortune(state.me, t);
+    var tlog = state.logs[t];
+    var my = state.me.mbti || '';
+    var mbtiSub = '내 MBTI를 고르면 오늘 궁합이 열려요';
+    if (M.isValid(my)) {
+      var rank = M.dailyRank(my, t, S.dayPillar(t));
+      if (rank && rank.length) mbtiSub = '나 ' + my + ' · 1위 ' + rank[0].type + ' ' + rank[0].score + '점';
+    }
+    var friendSub = state.friends.length ? '친구 ' + state.friends.length + '명 오늘 궁합 갱신 완료' : '아직 등록한 친구가 없어요';
+    var pencil = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4.2-1 10.4-10.4a2 2 0 0 0 0-2.8l-.4-.4a2 2 0 0 0-2.8 0L5 15.8 4 20z"/><path d="M14.2 6.4l3.4 3.4"/></svg>';
+    var heart = '<svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.4-7 10-7 10z"/></svg>';
+    var diaryBlock = tlog
+      ? '<div class="notif-item"><span class="ni-ico">' + charSVG(state.me.ch, tlog.mood, state.me.color) + '</span>' +
+          '<span class="ni-body"><b>오늘 기록 완료</b><span>' + (tlog.note ? '“' + esc(tlog.note) + '”' : '한 줄 메모는 없어요') + '</span></span></div>' +
+        '<button class="ghost-btn notif-btn" data-action="bell-go-log">오늘 기록 보기</button>'
+      : '<div class="notif-item"><span class="ni-ico ni-plain">' + pencil + '</span>' +
+          '<span class="ni-body"><b>오늘 한 줄 기록 남기기</b><span>선택이에요 · 안 남겨도 돼요</span></span></div>' +
+        '<button class="primary-btn notif-btn" data-action="bell-go-log">오늘 한 줄 기록 남기기</button>';
+    return '<div class="sheet-handle"></div>' +
+      '<div class="sheet-head"><h2>알림</h2><button class="icon-btn" data-action="sheet-close" aria-label="닫기">✕</button></div>' +
+      '<p class="sheet-desc">' + S.dateLabel(t) + ' · 이 기기에 저장된 오늘 알림이에요.</p>' +
+      '<div class="notif-list">' +
+        '<div class="notif-item"><span class="ni-ico">' + charSVG(state.me.ch, f.mood, state.me.color) + '</span>' +
+          '<span class="ni-body"><b>오늘의 운세</b><span>' + f.score + '점 자동 기록됨 · ' + esc(f.verdict) + '</span></span></div>' +
+        '<div class="notif-item"><span class="ni-ico ni-num">16</span>' +
+          '<span class="ni-body"><b>오늘의 MBTI 16유형 갱신 완료</b><span>' + esc(mbtiSub) + '</span></span></div>' +
+        '<div class="notif-item"><span class="ni-ico ni-plain">' + heart + '</span>' +
+          '<span class="ni-body"><b>오늘의 궁합</b><span>' + esc(friendSub) + '</span></span></div>' +
+      '</div>' +
+      diaryBlock +
+      '<p class="foot-note">오늘 하루 기준 알림이에요</p>';
+  }
+
+  /* ───────── 홈 화면에 추가 안내 ───────── */
+  var deferredInstall = null;
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+  });
+  window.addEventListener('appinstalled', function () {
+    state.settings.installNever = true;
+    saveState();
+    if (ui.sheetOpen && ui.sheetType === 'install') closeSheet();
+  });
+  function isStandaloneApp() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+      if (window.navigator && window.navigator.standalone === true) return true;
+    } catch (e) { /* ignore */ }
+    return false;
+  }
+  function installEnv() {
+    var ua = (window.navigator && window.navigator.userAgent) || '';
+    if (/KAKAOTALK|Instagram|FBAN|FBAV|NAVER/i.test(ua)) return 'inapp';
+    if (/iPad|iPhone|iPod/.test(ua) || (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1)) return 'ios';
+    return 'other';
+  }
+  function openInstallSheet() {
+    openSheet(installSheetHTML(), 'install');
+  }
+  function installSheetHTML() {
+    var env = installEnv();
+    var canPrompt = !!deferredInstall;
+    var note = '주소창의 설치 아이콘 또는 브라우저 메뉴에서 홈 화면에 추가할 수 있어요.';
+    if (env === 'ios') note = '공유(↑) → 홈 화면에 추가';
+    else if (env === 'inapp') note = '우하단 ⋮ → 다른 브라우저로 열기 후 설치';
+    else if (canPrompt) note = '홈 화면에 추가하면 앱처럼 바로 열려요.';
+    var ico = iconDataUrl(state.me.ch, state.me.color, 128);
+    return '<div class="sheet-handle"></div>' +
+      '<div class="sheet-head"><h2>홈 화면에 usverse 추가하기</h2><button class="icon-btn" data-action="install-close" aria-label="닫기">✕</button></div>' +
+      '<div class="install-hero">' +
+        '<div class="install-ico"><img src="' + ico + '" alt="usverse 앱 아이콘"></div>' +
+        '<div class="install-copy"><b>앱처럼 바로 열 수 있어요.</b><span>' + note + '</span></div>' +
+      '</div>' +
+      (canPrompt ? '<button class="primary-btn" data-action="install-accept">홈 화면에 추가</button>' : '') +
+      '<div class="install-actions">' +
+        '<button class="chip-btn" data-action="install-today">오늘 그만 보기</button>' +
+        '<button class="chip-btn" data-action="install-never">다시 보지 않기</button>' +
+      '</div>' +
+      '<p class="foot-note">' + (canPrompt ? 'Android Chrome은 설치 창이 바로 열려요' : '이 기기에만 저장되는 설정이에요') + '</p>';
+  }
+  function maybeShowInstallPrompt() {
+    if (!state.onboarded || !state.me) return;
+    if (isStandaloneApp()) return;
+    if (state.settings.installNever) return;
+    if ((state.settings.installSnoozeUntil || 0) > Date.now()) return;
+    if (ui.sheetOpen || ui.drawerOpen) return;
+    openInstallSheet();
   }
 
   /* ───────── 메인 ───────── */
   function ticksSVG() {
     return '<svg class="wd-ticks" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 11L5.5 5M7 11L9.5 5.5M11 10.5L12.5 7.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   }
-  function weekStripHTML(t) {
+  function weekStripHTML(t, f) {
     var p = S.parseDateStr(t);
     var dow = p.date.getDay();
     var sun = new Date(p.y, p.m - 1, p.d - dow);
@@ -350,11 +535,13 @@
       var ds = S.dateStrFromDate(d);
       var isToday = ds === t;
       var log = state.logs[ds];
+      var stampMood = isToday ? (log ? log.mood : f.mood) : (log ? log.mood : null);
       h += '<div class="wd-col ' + (isToday ? 'is-today' : '') + '">' +
         '<span class="wd-label">' + S.WEEKDAYS[i] + '</span>' +
         '<span class="wd-num">' + d.getDate() + (isToday ? ticksSVG() : '') + '</span>' +
-        (log ? '<span class="wd-stamp">' + charSVG(state.me.ch, log.mood, state.me.color) + '</span>'
+        (stampMood ? '<span class="wd-stamp ' + (isToday ? (log ? 'is-manual' : 'is-auto') : '') + '">' + charSVG(state.me.ch, stampMood, state.me.color) + '</span>'
              : (ds > t ? '<span class="wd-dot"></span>' : '<span class="wd-dot is-blank"></span>')) +
+        (isToday ? '<span class="wd-score">' + f.score + '점</span>' : '') +
         '</div>';
     }
     return h;
@@ -367,18 +554,12 @@
     var tlog = state.logs[t];
     var mood = tlog ? tlog.mood : f.mood;
     var ring = !!state.settings.ring;
-    var ab = activeBadgeOf(mood);
-    var badges = ring
-      ? '<div class="orbit-badge badge-top ' + (ab === 'happy' ? 'is-active' : '') + '">' + faceSVG('happy') + '</div>' +
-        '<div class="orbit-badge badge-left ' + (ab === 'ok' ? 'is-active' : '') + '">' + faceSVG('smile') + '</div>' +
-        '<div class="orbit-badge badge-right ' + (ab === 'basic' ? 'is-active' : '') + '">' + faceSVG('neutral') + '</div>' +
-        '<div class="orbit-badge badge-bottom ' + (ab === 'gloomy' ? 'is-active' : '') + '">' + faceSVG('sleepy') + '</div>'
-      : '';
+    var badges = ring ? orbitBadgesHTML(mood) : '';
     return '<div class="date-head">' + S.dateLabel(t) + '</div>' +
-      '<div class="week-strip">' + weekStripHTML(t) + '</div>' +
+      '<div class="week-strip">' + weekStripHTML(t, f) + '</div>' +
       '<div class="hero ' + (ring ? 'ring-on' : '') + '" style="--hero-color:' + normalizeHex(me.color) + '">' +
         '<button class="ring-toggle" data-action="toggle-ring" aria-label="오비트 링 전환">' + (ring ? '◎ 링' : '○ 링') + '</button>' +
-        (ring ? '<div class="orbit">' + orbitRingSVG(f.score) + badges + '</div>' : '') +
+        (ring ? '<div class="orbit">' + orbitRingSVG(f.score, mood) + badges + '</div>' : '') +
         (ring ? '' : '<span class="hero-shadow"></span>') +
         '<div class="hero-char">' + charSVG(me.ch, mood, me.color) + '</div>' +
       '</div>' +
@@ -463,13 +644,13 @@
     var bar = ui.multi
       ? '<div class="group-bar">' + (selCount >= 2
           ? '<button class="primary-btn" data-action="group-view">' + selCount + '명 선택 · 모임 케미 보기</button>'
-          : '<div class="foot-note">함께 볼 친구를 2~5명 골라줘 (나 포함 최대 6명)</div>') + '</div>'
+          : '<div class="foot-note">함께 볼 친구를 2~5명 골라 주세요 (나 포함 최대 6명)</div>') + '</div>'
       : '';
     return '<div class="sec-head">' +
         '<h2>오늘의 궁합 <span class="sub">' + S.shortDateLabel(t) + '</span></h2>' +
         '<button class="chip-btn ' + (ui.multi ? 'on' : '') + '" data-action="toggle-multi">' + (ui.multi ? '모임 끄기' : '2~6인 모임 케미') + '</button>' +
       '</div>' +
-      (ui.multi ? '<p class="foot-note" style="margin:-4px 0 10px;text-align:left">같이 볼 친구를 2~5명 골라줘.</p>' : '') +
+      (ui.multi ? '<p class="foot-note" style="margin:-4px 0 10px;text-align:left">함께 볼 친구를 2~5명 골라 주세요.</p>' : '') +
       cards + bar;
   }
 
@@ -478,10 +659,9 @@
     var list = state.friends;
     var listHTML = list.length ? list.map(function (f) {
       var meta = [f.source === 'invite' ? '초대 연결' : '직접 등록'];
+      if (f.birthDate || typeof f.pillar === 'number') meta.push('사주');
+      if (typeof f.zodiac === 'number') meta.push(S.ZODIAC[f.zodiac] + '띠');
       if (f.mbti) meta.push(f.mbti);
-      if (f.birthDate) meta.push('사주');
-      else if (typeof f.pillar === 'number') meta.push('사주');
-      else if (typeof f.zodiac === 'number') meta.push(S.ZODIAC[f.zodiac] + '띠');
       return '<div class="friend-row">' +
         '<span class="mini-char">' + charSVG(f.ch, 'basic', f.color) + '</span>' +
         '<span class="fr-info"><span class="fr-name">' + esc(f.name) + ' <i class="tag ' + (f.source === 'invite' ? 'invite' : '') + '">' + (f.source === 'invite' ? '친구' : '직접 등록') + '</i></span><span class="fr-sub">' + esc(meta.join(' · ')) + '</span></span>' +
@@ -508,19 +688,24 @@
     var t = todayStr();
     if (!M.isValid(my)) {
       return '<div class="card mbti-prompt">' +
-        '<h3>내 MBTI를 고르면 16유형 궁합이 매일 갱신돼요</h3>' +
-        '<p class="desc">아무것도 안 해도 날마다 점수가 새로 바뀌어요.</p>' +
+        '<h3>내 MBTI를 고르면 16유형 궁합이 열려요</h3>' +
+        '<p class="desc">기본 궁합에 오늘 일진의 오행을 더해 16유형 점수가 매일 바뀌어요.</p>' +
         '<div class="pick-grid">' + M.TYPES.map(function (tp) {
           return '<button class="mbti-chip" data-action="set-mbti" data-type="' + tp + '">' + tp + '</button>';
         }).join('') + '</div></div>';
     }
-    var rank = M.dailyRank(my, t);
+    var dp = S.dayPillar(t);
+    var dayNote = dp.name + '일(' + dp.stemElName + '·' + dp.branchElName + ')';
+    var rank = M.dailyRank(my, t, dp);
     var filtered = rank.filter(function (x) { return ui.mbtiFilter === '전체' || x.grade === ui.mbtiFilter; });
     var rows = filtered.map(function (x) {
+      var dCls = x.delta > 0 ? 'up' : x.delta < 0 ? 'down' : 'zero';
+      var dTxt = (x.delta > 0 ? '+' : '') + x.delta;
       return '<button class="mbti-row ' + (x.score === rank[0].score ? 'top1' : '') + '" data-action="mbti-detail" data-type="' + x.type + '">' +
         '<span class="mbti-type">' + x.type + '</span>' +
-        '<span class="mbti-info"><span class="mbti-name">' + x.name + '</span><span class="mbti-line">' + x.line + '</span></span>' +
-        '<span class="mbti-score"><b>' + x.score + '</b><small>' + x.verdict + '</small></span>' +
+        '<span class="mbti-info"><span class="mbti-name">' + x.name + '</span>' +
+          '<span class="mbti-tags"><i class="reason-pill">' + esc(x.reason) + '</i><span class="mbti-line">' + esc(x.tip) + '</span></span></span>' +
+        '<span class="mbti-score"><b>' + x.score + '</b><small>' + x.verdict + '</small><em class="mbti-breakdown">기본 ' + x.baseScore + ' <i class="bd-delta ' + dCls + '">' + dTxt + '</i></em></span>' +
       '</button>';
     }).join('');
     var pills = ['전체', '최고', '보통', '주의'].map(function (p) {
@@ -530,10 +715,10 @@
         '<h2>오늘의 MBTI 궁합 <span class="sub">' + S.shortDateLabel(t) + '</span></h2>' +
         '<span class="pill-badge">나 ' + my + '</span>' +
       '</div>' +
-      '<p class="foot-note" style="margin:-4px 0 12px;text-align:left">매일 자동 갱신 · 아무것도 안 해도 돼요</p>' +
+      '<p class="foot-note mbti-day-note" style="margin:-4px 0 12px;text-align:left">' + dayNote + ' 기운 반영 · 기본 궁합 + 오늘 보정</p>' +
       '<div class="filter-pills">' + pills + '</div>' +
       (rows || '<div class="empty-box"><p>이 등급은 오늘 없어요.</p></div>') +
-      '<div class="foot-note">MBTI는 재미로 보는 참고용 · 같은 날은 항상 같은 결과</div>';
+      '<div class="foot-note">MBTI는 재미로 보는 참고용 · 점수 = 기본 궁합 + 오늘 일진 오행 보정</div>';
   }
 
   function compatDetailHTML(r, friend) {
@@ -589,7 +774,13 @@
   function openMbtiDetail(target) {
     var my = state.me.mbti;
     if (!M.isValid(my) || !M.isValid(target)) return;
-    var s = M.score(my, target, todayStr());
+    var t = todayStr();
+    var dp = S.dayPillar(t);
+    var info = M.breakdown(my, target, t, dp);
+    var s = info.score;
+    var dayNote = dp.name + '일(' + dp.stemElName + '·' + dp.branchElName + ')';
+    var dCls = info.delta > 0 ? 'up' : info.delta < 0 ? 'down' : 'zero';
+    var dTxt = (info.delta > 0 ? '+' : '') + info.delta;
     var dims = [
       ['E/I', my[0] === target[0] ? '비슷한 속도' : '서로 보완'],
       ['S/N', my[1] === target[1] ? '통하는 결' : '새로운 시각'],
@@ -601,27 +792,31 @@
       '<div class="pair-names" style="font-size:22px;font-family:var(--font-display);color:var(--ink);margin-top:6px">' + my + ' × ' + target + '</div>' +
       '<div class="big-score">' + s + '<small>점</small></div>' +
       '<div class="big-verdict">' + M.verdict(s) + '</div>' +
+      '<div class="mbti-eq">기본 궁합 <b>' + info.baseScore + '</b> <i class="bd-delta ' + dCls + '">' + dTxt + '</i> <span>=</span> <b>' + s + '점</b></div>' +
+      '<div class="badge-center"><span class="reason-pill">' + esc(info.reason) + '</span></div>' +
+      '<p class="mbti-day-note-sheet">' + dayNote + ' 기운 반영 · 기본 궁합 + 오늘 보정</p>' +
       '<div class="chip-row"><span class="chip">' + target + ' · ' + M.NAMES[target] + '</span><span class="chip">' + M.line(my, target) + '</span></div>' +
-      '<div class="kv-list">' + dims.map(function (d) { return '<div class="kv"><span>' + d[0] + '</span><b>' + d[1] + '</b></div>'; }).join('') + '</div>' +
-      '<p class="foot-note">매일 자동 갱신 · 재미로 보는 참고용</p>');
+      '<div class="kv-list">' +
+        '<div class="kv"><span>오늘의 포인트</span><b>' + esc(M.dailyTip(my, target, t)) + '</b></div>' +
+        dims.map(function (d) { return '<div class="kv"><span>' + d[0] + '</span><b>' + d[1] + '</b></div>'; }).join('') +
+      '</div>' +
+      '<p class="foot-note">기본 궁합 + 오늘 일진 오행 보정 · 랜덤 없음 · 재미로 보는 참고용</p>');
   }
 
   /* ───────── 직접 등록 ───────── */
   function openManualSheet() {
-    ui.manual = { name: '', ch: randomChar(), color: randomPalette(), birthDate: '', zodiac: '', mbti: '' };
+    ui.manual = { name: '', ch: randomChar(), color: randomPalette(), birthDate: '', mbti: '' };
     var html = manualSheetHTML();
     if (ui.sheetOpen) updateSheet(html); else openSheet(html);
   }
   function manualSheetHTML() {
     var m = ui.manual;
+    var zb = zodiacFromBirth(m.birthDate);
     var chBtns = CHARS.map(function (c) {
       return '<button class="ch-btn ' + (m.ch === c ? 'on' : '') + '" data-action="manual-ch" data-ch="' + c + '">' + c + '</button>';
     }).join('');
     var swBtns = PALETTE.map(function (c) {
       return '<button class="sw ' + (String(m.color).toUpperCase() === c.hex ? 'on' : '') + '" data-action="manual-color" data-hex="' + c.hex + '" style="background:' + c.hex + '" aria-label="' + c.name + '" title="' + c.name + '"></button>';
-    }).join('');
-    var zOpts = '<option value="">모름</option>' + S.ZODIAC.map(function (z, i) {
-      return '<option value="' + i + '" ' + (String(m.zodiac) === String(i) ? 'selected' : '') + '>' + z + '띠</option>';
     }).join('');
     var mOpts = '<option value="">모름</option>' + M.TYPES.map(function (t) {
       return '<option value="' + t + '" ' + (m.mbti === t ? 'selected' : '') + '>' + t + '</option>';
@@ -638,13 +833,17 @@
       '</div>' +
       '<div class="form-sec"><h3>색 <span class="h3-right"><span data-color-name>' + colorName(m.color) + '</span></span></h3><div class="pal pal-sm">' + swBtns + '</div></div>' +
       '<div class="form-row"><label>닉네임 <span class="req">*</span></label><input class="text-input" data-field="manual.name" maxlength="12" value="' + esc(m.name) + '" placeholder="어떻게 부를까요?"></div>' +
-      '<div class="form-row"><label>생년월일 (선택)</label><input class="text-input" type="date" data-field="manual.birthDate" value="' + (m.birthDate || '') + '" min="1920-01-01" max="2026-12-31"></div>' +
-      '<div class="form-grid-2">' +
-        '<div class="form-row"><label>띠 (선택)</label><select class="select-input" data-field="manual.zodiac">' + zOpts + '</select></div>' +
-        '<div class="form-row"><label>MBTI (선택)</label><select class="select-input" data-field="manual.mbti">' + mOpts + '</select></div>' +
-      '</div>' +
+      '<div class="form-row"><label>생년월일 (선택)<span class="auto-badge" data-zodiac-badge' + (zb ? '' : ' hidden') + '>' + (zb ? zb.name + '띠 자동' : '') + '</span></label><input class="text-input" type="date" data-field="manual.birthDate" value="' + (m.birthDate || '') + '" min="1920-01-01" max="2026-12-31"><p class="field-hint" data-zodiac-hint' + (zb ? '' : ' hidden') + '>' + (zb ? '생년월일로 ' + zb.name + '띠를 자동으로 정했어요' : '') + '</p></div>' +
+      '<div class="form-row"><label>MBTI (선택)</label><select class="select-input" data-field="manual.mbti">' + mOpts + '</select></div>' +
       '<button class="primary-btn" data-action="manual-save">저장</button>' +
       '<p class="foot-note">혼자만 보기 · 이 기기에만 저장 · 언제든 지울 수 있어요</p>';
+  }
+  function syncManualZodiac() {
+    if (!ui.manual) return;
+    var zb = zodiacFromBirth(ui.manual.birthDate);
+    var bd = $('[data-zodiac-badge]'), hint = $('[data-zodiac-hint]');
+    if (bd) { bd.textContent = zb ? zb.name + '띠 자동' : ''; bd.hidden = !zb; }
+    if (hint) { hint.textContent = zb ? '생년월일로 ' + zb.name + '띠를 자동으로 정했어요' : ''; hint.hidden = !zb; }
   }
   function refreshPicker(scope, obj, mood) {
     if (!scope) return;
@@ -659,6 +858,7 @@
   /* ───────── 기록 ───────── */
   function logHTML() {
     var t = todayStr();
+    var tf = S.dailyFortune(state.me, t);
     var tp = S.parseDateStr(t);
     if (!ui.logMonth) ui.logMonth = { y: tp.y, m: tp.m };
     var y = ui.logMonth.y, m = ui.logMonth.m;
@@ -670,9 +870,12 @@
       var ds = y + '-' + pad2(m) + '-' + pad2(d);
       var log = state.logs[ds];
       var isToday = ds === t;
-      cells += '<button class="cal-cell ' + (log ? 'has-log' : '') + ' ' + (isToday ? 'is-today' : '') + '" ' + (log ? 'data-action="view-log" ' : '') + 'data-date="' + ds + '" ' + (log ? '' : 'tabindex="-1"') + '>' +
+      var mood = log ? log.mood : (isToday ? tf.mood : null);
+      var action = log ? 'view-log' : (isToday ? 'open-fortune' : '');
+      cells += '<button class="cal-cell ' + (log ? 'has-log' : '') + ' ' + (isToday ? 'is-today' : '') + ' ' + (isToday && !log ? 'has-auto' : '') + '" ' + (action ? 'data-action="' + action + '" ' : '') + 'data-date="' + ds + '" ' + (action ? '' : 'tabindex="-1"') + '>' +
         '<span class="cal-num">' + d + '</span>' +
-        (log ? '<span class="cal-char">' + charSVG(state.me.ch, log.mood, state.me.color) + '</span>' : '') +
+        (mood ? '<span class="cal-char">' + charSVG(state.me.ch, mood, state.me.color) + '</span>' : '') +
+        (isToday ? '<span class="cal-meta"><span class="cal-score">' + tf.score + '점</span>' + (log ? '' : '<span class="cal-auto">자동</span>') + '</span>' : '') +
         '</button>';
     }
     var tlog = state.logs[t];
@@ -692,6 +895,7 @@
       '<div class="cal">' + cells + '</div>' +
       '<div class="card log-today-card">' +
         '<h3>오늘의 기분 <span>' + S.dateLabel(t) + '</span></h3>' +
+        (tlog ? '' : '<p class="log-auto-hint">오늘 칸에는 오늘 캐릭터와 점수가 자동으로 들어가 있어요 · 아래에서 한 줄 일기를 따로 남길 수 있어요</p>') +
         '<div class="mood-row">' + moodBtns + '</div>' +
         '<input class="text-input" type="text" maxlength="60" placeholder="오늘 한 줄 (선택)" data-field="logNote" value="' + esc(noteVal) + '">' +
         '<div class="log-save-row"><button class="primary-btn" data-action="save-log">' + (tlog ? '다시 저장' : '저장') + '</button></div>' +
@@ -703,14 +907,14 @@
     var t = todayStr();
     var tlog = state.logs[t];
     var mood = ui.logDraftMood !== undefined ? ui.logDraftMood : (tlog ? tlog.mood : null);
-    if (!mood) { toast('오늘 기분을 먼저 골라줘'); return; }
+    if (!mood) { toast('오늘 기분을 먼저 골라 주세요'); return; }
     var note = (ui.logDraftNote !== undefined ? ui.logDraftNote : (tlog ? tlog.note : '') || '').trim().slice(0, 60);
     state.logs[t] = { mood: mood, note: note, savedAt: Date.now() };
     saveState();
     ui.logDraftMood = undefined;
     ui.logDraftNote = undefined;
     render();
-    toast('오늘 기록 완료!');
+    toast('오늘 기록을 저장했어요');
   }
 
   function openLogView(ds) {
@@ -750,10 +954,8 @@
         '<div class="form-sec"><h3>캐릭터</h3><div class="ch-grid">' + chBtns + '</div></div>' +
         '<div class="form-sec"><h3>색 <span class="h3-right"><span data-color-name>' + colorName(d.color) + '</span> <label class="custom-color">직접<input type="color" data-field="settings.color" value="' + normalizeHex(d.color) + '"></label></span></h3><div class="pal">' + swBtns + '</div></div>' +
         '<div class="form-row"><label>닉네임 <span class="req">*</span></label><input class="text-input" data-field="settings.name" maxlength="12" value="' + esc(d.name || '') + '" placeholder="닉네임"></div>' +
-        '<div class="form-grid-2">' +
-          '<div class="form-row"><label>생년월일 <span class="req">*</span></label><input class="text-input" type="date" data-field="settings.birthDate" value="' + (d.birthDate || '') + '" min="1920-01-01" max="2026-12-31"></div>' +
-          '<div class="form-row"><label>태어난 시간 (선택)</label><input class="text-input" type="time" data-field="settings.birthTime" value="' + (d.birthTime || '') + '"></div>' +
-        '</div>' +
+        '<div class="form-row"><label>생년월일 <span class="req">*</span></label><input class="text-input" type="date" data-field="settings.birthDate" value="' + (d.birthDate || '') + '" min="1920-01-01" max="2026-12-31"></div>' +
+        '<div class="form-row"><label>태어난 시간 (선택)</label>' + timeFieldHTML('settings', d.birthTime) + '</div>' +
         '<div class="form-row"><label>MBTI (선택)</label><select class="select-input" data-field="settings.mbti">' + mbtiOpts + '</select></div>' +
         '<button class="primary-btn" data-action="settings-save">저장</button>' +
       '</div>' +
@@ -782,20 +984,22 @@
   function saveSettings() {
     var d = ui.settingsDraft;
     var name = (d.name || '').trim();
-    if (!name) { toast('닉네임을 넣어줘'); return; }
-    if (!S.parseDateStr(d.birthDate)) { toast('생년월일을 넣어줘'); return; }
+    if (!name) { toast('닉네임을 입력해 주세요'); return; }
+    if (!S.parseDateStr(d.birthDate)) { toast('생년월일을 입력해 주세요'); return; }
+    var bt = normalizeBirthTime(d.birthTime || '');
+    if (bt === null) { toast('태어난 시간은 00:00~23:59로 입력해 주세요'); focusField('settings.birthTime'); return; }
     state.me = {
       name: name,
       ch: d.ch || DEFAULT_CH,
       color: normalizeHex(d.color),
       birthDate: d.birthDate,
-      birthTime: d.birthTime || '',
+      birthTime: bt || '',
       mbti: M.isValid(d.mbti) ? d.mbti : ''
     };
     saveState();
     ui.settingsDraft = Object.assign({}, state.me);
     render();
-    toast('저장했어!');
+    toast('저장했어요');
   }
 
   /* ───────── 온보딩 ───────── */
@@ -829,7 +1033,7 @@
       '</div>' +
       '<div class="form-sec"><h3>닉네임 <em>필수</em></h3><input class="text-input" data-field="onb.name" maxlength="12" value="' + esc(o.name) + '" placeholder="어떻게 불러드릴까요?"></div>' +
       '<div class="form-sec"><h3>생년월일 <em>필수</em></h3><input class="text-input" type="date" data-field="onb.birthDate" value="' + (o.birthDate || '') + '" min="1920-01-01" max="2026-12-31"></div>' +
-      '<div class="form-sec"><h3>태어난 시간 <em>선택</em></h3><input class="text-input" type="time" data-field="onb.birthTime" value="' + (o.birthTime || '') + '"></div>' +
+      '<div class="form-sec"><h3>태어난 시간 <em>선택</em></h3>' + timeFieldHTML('onb', o.birthTime) + '</div>' +
       '<div class="form-sec"><h3>MBTI <em>선택</em></h3><select class="select-input" data-field="onb.mbti">' + mbtiOpts + '</select></div>' +
       '<button class="primary-btn" data-action="ob-start">시작하기</button>' +
       '<p class="foot-note">모든 정보는 이 기기에만 저장돼요 · 언제든 설정에서 바꿀 수 있어요</p>' +
@@ -838,14 +1042,16 @@
   function startOnboarding() {
     var o = ui.onb;
     var name = (o.name || '').trim();
-    if (!name) { toast('닉네임을 넣어줘'); focusField('onb.name'); return; }
-    if (!S.parseDateStr(o.birthDate)) { toast('생년월일을 넣어줘'); focusField('onb.birthDate'); return; }
+    if (!name) { toast('닉네임을 입력해 주세요'); focusField('onb.name'); return; }
+    if (!S.parseDateStr(o.birthDate)) { toast('생년월일을 입력해 주세요'); focusField('onb.birthDate'); return; }
+    var bt = normalizeBirthTime(o.birthTime || '');
+    if (bt === null) { toast('태어난 시간은 00:00~23:59로 입력해 주세요'); focusField('onb.birthTime'); return; }
     state.me = {
       name: name,
       ch: o.ch || DEFAULT_CH,
       color: normalizeHex(o.color),
       birthDate: o.birthDate,
-      birthTime: o.birthTime || '',
+      birthTime: bt || '',
       mbti: M.isValid(o.mbti) ? o.mbti : ''
     };
     state.onboarded = true;
@@ -854,8 +1060,9 @@
     saveState();
     ui.onb = null;
     render();
-    toast(name + '님, 어서 와!');
+    toast(name + '님, 환영해요!');
     if (ui.pendingInvite) showInviteSheet(ui.pendingInvite);
+    else setTimeout(maybeShowInstallPrompt, 2000);
   }
   function focusField(field) {
     var el = $('[data-field="' + field + '"]');
@@ -887,14 +1094,14 @@
       return f.source === 'invite' && f.name === inv.n && f.ch === inv.c && f.pillar === inv.d;
     });
     if (exists) {
-      toast('이미 추가된 친구야');
+      toast('이미 추가된 친구예요');
     } else {
       state.friends.push({
         id: uid(), name: inv.n, ch: inv.c, color: inv.k, source: 'invite',
         pillar: inv.d, yearBranch: inv.y, mbti: inv.m || '', addedAt: Date.now()
       });
       saveState();
-      toast(inv.n + '님 친구 추가 완료!');
+      toast(inv.n + '님을 친구로 추가했어요');
     }
     ui.pendingInvite = null;
     cleanInviteUrl();
@@ -1016,15 +1223,50 @@
         syncDrawer();
         break;
       }
-      case 'bell': {
-        if (!state.logs[todayStr()]) {
-          ui.logDraftMood = undefined; ui.logDraftNote = undefined; ui.logMonth = null;
-          ui.screen = 'log'; state.settings.screen = 'log'; saveState();
-          render(); window.scrollTo(0, 0);
-          toast('오늘 기분을 남겨봐');
-        } else {
-          toast('오늘 기록 완료!');
+      case 'bell': openBellSheet(); break;
+      case 'install-close': closeSheet(); break;
+      case 'install-today':
+        state.settings.installSnoozeUntil = Date.now() + 24 * 60 * 60 * 1000;
+        saveState();
+        closeSheet();
+        toast('오늘은 다시 띄우지 않을게요');
+        break;
+      case 'install-never':
+        state.settings.installNever = true;
+        saveState();
+        closeSheet();
+        toast('다시 띄우지 않을게요');
+        break;
+      case 'install-accept': {
+        var ip = deferredInstall;
+        if (!ip) break;
+        deferredInstall = null;
+        try { ip.prompt(); } catch (e) { /* ignore */ }
+        var choice = ip.userChoice;
+        if (choice && choice.then) {
+          choice.then(function (res) {
+            if (res && res.outcome === 'accepted') { state.settings.installNever = true; saveState(); }
+            else { state.settings.installSnoozeUntil = Date.now() + 24 * 60 * 60 * 1000; saveState(); }
+          }).catch(function () { /* ignore */ });
         }
+        closeSheet();
+        break;
+      }
+      case 'bell-go-log': {
+        closeSheet();
+        ui.logDraftMood = undefined; ui.logDraftNote = undefined; ui.logMonth = null;
+        ui.screen = 'log'; state.settings.screen = 'log'; saveState();
+        render(); window.scrollTo(0, 0);
+        break;
+      }
+      case 'time-clear': {
+        var tt = el.dataset.target;
+        if (tt === 'onb' && ui.onb) ui.onb.birthTime = '';
+        else if (tt === 'settings' && ui.settingsDraft) ui.settingsDraft.birthTime = '';
+        var ti = $('[data-field="' + tt + '.birthTime"]');
+        if (ti) { ti.value = ''; ti.classList.remove('invalid'); }
+        showTimeHint(tt, false);
+        if (ti && ti.focus) { try { ti.focus(); } catch (e) { /* ignore */ } }
         break;
       }
       case 'toggle-ring':
@@ -1052,7 +1294,7 @@
         if (ui.multi) {
           var idx = ui.selected.indexOf(id);
           if (idx !== -1) ui.selected.splice(idx, 1);
-          else if (ui.selected.length >= 5) { toast('최대 5명까지 고를 수 있어 (나 포함 6명)'); break; }
+          else if (ui.selected.length >= 5) { toast('최대 5명까지 선택할 수 있어요 (나 포함 6명)'); break; }
           else ui.selected.push(id);
           renderScreen();
         } else {
@@ -1063,7 +1305,7 @@
       }
       case 'group-view': {
         var picked = state.friends.filter(function (x) { return ui.selected.indexOf(x.id) !== -1; });
-        if (picked.length < 2) { toast('2명 이상 골라줘'); break; }
+        if (picked.length < 2) { toast('2명 이상 선택해 주세요'); break; }
         var grp = S.groupChemistry(state.me, picked, todayStr());
         openSheet(groupSheetHTML(grp));
         break;
@@ -1095,12 +1337,12 @@
         saveState();
         closeSheet();
         renderScreen();
-        toast('지웠어');
+        toast('삭제했어요');
         break;
       }
       case 'copy-invite':
         copyText(inviteUrl()).then(function (ok) {
-          toast(ok ? '초대 링크 복사!' : '복사 실패 — 길게 눌러 복사해줘');
+          toast(ok ? '초대 링크를 복사했어요' : '복사하지 못했어요 — 길게 눌러 복사해 주세요');
         });
         break;
       case 'mbti-filter':
@@ -1112,7 +1354,7 @@
         saveState();
         ui.settingsDraft = null;
         renderScreen();
-        toast(state.me.mbti + ' 저장!');
+        toast(state.me.mbti + ' 저장했어요');
         break;
       case 'mbti-detail': openMbtiDetail(el.dataset.type); break;
       case 'cal-prev': {
@@ -1145,7 +1387,7 @@
         ui.logDraftMood = undefined; ui.logDraftNote = undefined;
         closeSheet();
         render();
-        toast('지웠어');
+        toast('삭제했어요');
         break;
       }
       case 'ob-ch':
@@ -1173,8 +1415,8 @@
       case 'settings-save': saveSettings(); break;
       case 'save-icon': {
         var ic = ui.settingsDraft || state.me;
-        if (ic && downloadCharacterIcon(ic.ch, ic.color)) toast('아이콘 PNG 저장!');
-        else toast('아이콘을 만들 수 없어');
+        if (ic && downloadCharacterIcon(ic.ch, ic.color)) toast('아이콘 PNG를 저장했어요');
+        else toast('아이콘을 만들지 못했어요');
         break;
       }
       case 'reset-ask':
@@ -1194,7 +1436,7 @@
         closeSheet();
         render();
         window.scrollTo(0, 0);
-        toast('초기화 완료');
+        toast('초기화했어요');
         break;
       }
       case 'invite-accept': acceptInvite(); break;
@@ -1207,10 +1449,13 @@
   function saveManual() {
     var m = ui.manual;
     var name = (m.name || '').trim();
-    if (!name) { toast('닉네임을 넣어줘'); return; }
+    if (!name) { toast('닉네임을 입력해 주세요'); return; }
     var f = { id: uid(), name: name, ch: m.ch || DEFAULT_CH, color: normalizeHex(m.color), source: 'manual', addedAt: Date.now() };
-    if (m.birthDate && S.parseDateStr(m.birthDate)) f.birthDate = m.birthDate;
-    else if (m.zodiac !== '' && m.zodiac != null) f.zodiac = Number(m.zodiac);
+    if (m.birthDate && S.parseDateStr(m.birthDate)) {
+      f.birthDate = m.birthDate;
+      var zb = zodiacFromBirth(m.birthDate);
+      if (zb) f.zodiac = zb.index;
+    }
     if (M.isValid(m.mbti)) f.mbti = m.mbti;
     state.friends.push(f);
     saveState();
@@ -1221,11 +1466,11 @@
     ui.multi = false; ui.selected = [];
     saveState();
     render();
-    toast(name + ' 등록 완료!');
+    toast(name + '님을 등록했어요');
   }
 
   /* ───────── 이벤트 ───────── */
-  function onFieldInput(el) {
+  function onFieldInput(el, evtType) {
     var field = el.dataset && el.dataset.field;
     if (!field) return false;
     var val = el.value;
@@ -1233,8 +1478,16 @@
       ui.onb.name = val;
       var p = $('#ob-name-preview'); if (p) p.textContent = val || '이름 없음';
     } else if (field === 'onb.birthDate') ui.onb.birthDate = val;
-    else if (field === 'onb.birthTime') ui.onb.birthTime = val;
-    else if (field === 'onb.mbti') ui.onb.mbti = val;
+    else if (field === 'onb.birthTime') {
+      if (evtType === 'change') {
+        var nbt = normalizeBirthTime(val);
+        if (nbt === null) { el.classList.add('invalid'); showTimeHint('onb', true); return true; }
+        ui.onb.birthTime = nbt; if (el.value !== nbt) el.value = nbt; el.classList.remove('invalid'); showTimeHint('onb', false);
+      } else {
+        var aft = autoFormatTime(val);
+        ui.onb.birthTime = aft; if (el.value !== aft) el.value = aft; el.classList.remove('invalid'); showTimeHint('onb', false);
+      }
+    } else if (field === 'onb.mbti') ui.onb.mbti = val;
     else if (field === 'onb.color') {
       ui.onb.color = normalizeHex(val);
       refreshPicker($('#onboarding'), ui.onb, 'happy');
@@ -1242,14 +1495,21 @@
       ui.settingsDraft.name = val;
       var sp = $('[data-preview-name]'); if (sp) sp.textContent = val || '닉네임';
     } else if (field === 'settings.birthDate') ui.settingsDraft.birthDate = val;
-    else if (field === 'settings.birthTime') ui.settingsDraft.birthTime = val;
-    else if (field === 'settings.mbti') ui.settingsDraft.mbti = val;
+    else if (field === 'settings.birthTime') {
+      if (evtType === 'change') {
+        var nbt2 = normalizeBirthTime(val);
+        if (nbt2 === null) { el.classList.add('invalid'); showTimeHint('settings', true); return true; }
+        ui.settingsDraft.birthTime = nbt2; if (el.value !== nbt2) el.value = nbt2; el.classList.remove('invalid'); showTimeHint('settings', false);
+      } else {
+        var aft2 = autoFormatTime(val);
+        ui.settingsDraft.birthTime = aft2; if (el.value !== aft2) el.value = aft2; el.classList.remove('invalid'); showTimeHint('settings', false);
+      }
+    } else if (field === 'settings.mbti') ui.settingsDraft.mbti = val;
     else if (field === 'settings.color') {
       ui.settingsDraft.color = normalizeHex(val);
       refreshPicker($('#view'), ui.settingsDraft, 'basic');
     } else if (field === 'manual.name') ui.manual.name = val;
-    else if (field === 'manual.birthDate') ui.manual.birthDate = val;
-    else if (field === 'manual.zodiac') ui.manual.zodiac = val;
+    else if (field === 'manual.birthDate') { ui.manual.birthDate = val; syncManualZodiac(); }
     else if (field === 'manual.mbti') ui.manual.mbti = val;
     else if (field === 'logNote') ui.logDraftNote = val;
     else return false;
@@ -1265,10 +1525,10 @@
   });
 
   document.addEventListener('input', function (e) {
-    if (e.target && e.target.dataset && e.target.dataset.field) onFieldInput(e.target);
+    if (e.target && e.target.dataset && e.target.dataset.field) onFieldInput(e.target, 'input');
   });
   document.addEventListener('change', function (e) {
-    if (e.target && e.target.dataset && e.target.dataset.field) onFieldInput(e.target);
+    if (e.target && e.target.dataset && e.target.dataset.field) onFieldInput(e.target, 'change');
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
@@ -1283,6 +1543,7 @@
     initInviteFromUrl();
     render();
     if (state.onboarded && state.me && ui.pendingInvite) showInviteSheet(ui.pendingInvite);
+    else if (state.onboarded && state.me) setTimeout(maybeShowInstallPrompt, 650);
     registerSW();
   }
 
