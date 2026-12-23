@@ -31,6 +31,7 @@
       me: null,
       friends: [],
       logs: {},
+      cloud: { lastSyncAt: 0, lastError: '', pendingAccepts: [] },
       settings: { theme: 'light', ring: true, screen: 'main', usTab: 'daily', bellSeen: '', installSnoozeUntil: 0, installNever: false }
     };
   }
@@ -44,6 +45,8 @@
         merged.settings = Object.assign(defaultState().settings, (s && s.settings) || {});
         if (!merged.friends || !Array.isArray(merged.friends)) merged.friends = [];
         if (!merged.logs || typeof merged.logs !== 'object') merged.logs = {};
+        merged.cloud = Object.assign({ lastSyncAt: 0, lastError: '', pendingAccepts: [] }, merged.cloud || {});
+        if (!Array.isArray(merged.cloud.pendingAccepts)) merged.cloud.pendingAccepts = [];
         return merged;
       }
     } catch (e) { /* ignore */ }
@@ -67,6 +70,7 @@
     settingsDraft: null,
     manual: null,
     pendingInvite: null,
+    feedback: null,
     sheetOpen: false,
     sheetType: null,
     drawerOpen: false,
@@ -612,8 +616,12 @@
   function usHTML() {
     var tabs = [['daily', '매일 궁합'], ['friends', '친구 관리'], ['mbti', 'MBTI 궁합']];
     var body = ui.usTab === 'daily' ? usDailyHTML() : ui.usTab === 'friends' ? usFriendsHTML() : usMbtiHTML();
-    return '<h1 class="page-title">어스</h1>' +
-      '<p class="page-sub">오늘 우리 사이</p>' +
+    var spin = cloudState.syncing ? ' spinning' : '';
+    return '<div class="page-head">' +
+      '<div><h1 class="page-title">어스</h1><p class="page-sub">오늘 우리 사이</p></div>' +
+      '<button class="icon-btn cloud-refresh-btn' + spin + '" data-action="cloud-refresh" aria-label="새로고침" title="새로고침">' +
+        '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.35-5.65"/><path d="M20 4.6V9h-4.4"/></svg>' +
+      '</button></div>' +
       '<div class="seg">' + tabs.map(function (t) {
         return '<button class="' + (ui.usTab === t[0] ? 'on' : '') + '" data-action="us-tab" data-tab="' + t[0] + '">' + t[1] + '</button>';
       }).join('') + '</div>' +
@@ -675,10 +683,11 @@
         '</button></div>';
     }).join('') : '<p class="desc">아직 등록한 친구가 없어요.</p>';
     return '<div class="card">' +
-        '<h3>초대 링크로 친구 맺기 <span class="tag">사주 정보 비공개 연결</span></h3>' +
+        '<h3>초대 링크로 친구 맺기 <span class="tag">양방향 친구</span></h3>' +
         '<p class="desc">링크를 보내면 서로의 생일·시간은 보이지 않고, 사주 기운만 비공개로 연결돼요.</p>' +
         '<div class="invite-link-box"><code>' + esc(url) + '</code><button class="copy-btn" data-action="copy-invite">복사</button></div>' +
-        '<p class="foot-note" style="text-align:left;margin-top:6px">MVP · 이 기기에만 저장돼요(서버 없음). 다른 기기와 자동 동기화되지 않아요.</p>' +
+        (state.me.friendCode ? '<div class="friend-code-row"><span>내 친구 코드</span><b>' + esc(state.me.friendCode) + '</b><button class="copy-btn" data-action="copy-friend-code">복사</button></div>' : '') +
+        '<p class="foot-note" style="text-align:left;margin-top:6px">받은 사람이 친구 추가를 누르면 내 어스에도 자동으로 나타나요 · 클라우드 동기화</p>' +
       '</div>' +
       '<div class="card">' +
         '<h3>비친구 직접 등록 <span class="tag">혼자 몰래 보기</span></h3>' +
@@ -919,6 +928,7 @@
     ui.logDraftNote = undefined;
     render();
     toast('오늘 기록을 저장했어요');
+    cloudPushLog(t);
   }
 
   function openLogView(ds) {
@@ -976,13 +986,27 @@
         '</div>' +
       '</div>' +
       '<div class="card">' +
-        '<h3>내 비공개 초대 링크</h3>' +
-        '<p class="desc">친구에게 보내면 서로의 사주 정보 없이 비공개로 연결돼요.</p>' +
+        '<h3>내 초대 링크 · 친구 코드 <span class="tag">양방향 친구</span></h3>' +
+        '<p class="desc">친구에게 보내면 서로의 사주 정보 없이 비공개로 연결되고, 서로의 어스에 자동으로 나타나요.</p>' +
         '<div class="invite-link-box"><code>' + esc(inviteUrl()) + '</code><button class="copy-btn" data-action="copy-invite">복사</button></div>' +
+        (state.me.friendCode ? '<div class="friend-code-row"><span>내 친구 코드</span><b>' + esc(state.me.friendCode) + '</b><button class="copy-btn" data-action="copy-friend-code">복사</button></div>' : '') +
+        '<p class="foot-note" style="text-align:left;margin-top:6px">' + esc(cloudStatusText()) + '</p>' +
+      '</div>' +
+      '<div class="card">' +
+        '<h3>문의 · 오류 제보</h3>' +
+        '<p class="desc">쓰다가 불편한 점이나 아이디어가 있으면 보내 주세요. 확인 후 반영할게요.</p>' +
+        '<button class="ghost-btn" data-action="open-feedback" style="margin-top:10px">문의 · 오류 제보</button>' +
       '</div>' +
       '<div class="card"><div class="setting-row"><span class="sr-label">' + moon + ' 다크 모드</span><button class="switch" data-action="toggle-theme" role="switch" aria-checked="' + (state.settings.theme === 'dark') + '" aria-label="다크 모드"><span class="switch-knob"></span></button></div></div>' +
       '<div class="card"><h3>데이터</h3><p class="desc">캐릭터·친구·기록이 이 기기에서 모두 지워져요.</p><button class="ghost-btn" data-action="reset-ask" style="margin-top:10px">모든 데이터 초기화</button></div>' +
       '<p class="foot-note">usverse · 재미로 보는 참고용 궁합</p>';
+  }
+
+  function cloudStatusText() {
+    if (navigator.onLine === false) return '오프라인 · 연결되면 자동으로 맞춰요';
+    if (!state.cloud.lastSyncAt) return '클라우드 동기화 켜짐 · 잠시 후 자동으로 맞춰요';
+    var d = new Date(state.cloud.lastSyncAt);
+    return '클라우드 동기화 켜짐 · 최근 ' + pad2(d.getHours()) + ':' + pad2(d.getMinutes()) + ' 동기화';
   }
 
   function saveSettings() {
@@ -1004,6 +1028,7 @@
     ui.settingsDraft = Object.assign({}, state.me);
     render();
     toast('저장했어요');
+    cloudSync({});
   }
 
   /* ───────── 온보딩 ───────── */
@@ -1065,12 +1090,287 @@
     ui.onb = null;
     render();
     toast(name + '님, 환영해요!');
+    cloudSync({});
     if (ui.pendingInvite) showInviteSheet(ui.pendingInvite);
     else setTimeout(maybeShowInstallPrompt, 2000);
   }
   function focusField(field) {
     var el = $('[data-field="' + field + '"]');
     if (el && el.focus) { try { el.focus(); } catch (e) { /* ignore */ } }
+  }
+
+  /* ───────── 클라우드 동기화 (Supabase · 오프라인 우선) ───────── */
+  var CL = window.USVERSE_CLOUD;
+  var cloudState = { busy: false, syncing: false, queued: false, promise: null };
+
+  function cloudReady() { return !!(CL && typeof CL.rpc === 'function'); }
+
+  /* 기기 신원 — 무작위 user_id(공개) + sync_token(비밀 · 이 기기의 localStorage 에만 저장) */
+  function ensureCloudId() {
+    if (!state.me || !cloudReady()) return state.me;
+    var changed = false;
+    if (!state.me.userId) { state.me.userId = CL.newUserId(); changed = true; }
+    if (!state.me.syncToken) { state.me.syncToken = CL.newSyncToken(); changed = true; }
+    if (changed) saveState();
+    return state.me;
+  }
+
+  /* 서버로 보내는 프로필 — 생년월일·시간 원문은 보내지 않는다 (일주 인덱스·띠·MBTI 만) */
+  function cloudProfileArgs() {
+    var me = ensureCloudId();
+    var b = null;
+    try { b = S.pillarsFromBirth(me.birthDate, me.birthTime || ''); } catch (e) { b = null; }
+    return {
+      p_user_id: me.userId,
+      p_sync_token: me.syncToken,
+      p_nickname: String(me.name || '').trim().slice(0, 20) || '나',
+      p_char_code: me.ch || DEFAULT_CH,
+      p_color: normalizeHex(me.color),
+      p_day_pillar_idx: b ? b.day.idx : null,
+      p_zodiac: b ? b.year.branch : null,
+      p_mbti: M.isValid(me.mbti) ? me.mbti : null
+    };
+  }
+
+  function cloudFriendToLocal(cf) {
+    var hasPillar = typeof cf.day_pillar_idx === 'number';
+    var hasZodiac = typeof cf.zodiac === 'number';
+    return {
+      id: 'usv_' + cf.user_id,
+      uid: cf.user_id,
+      name: String(cf.nickname || '').slice(0, 20) || '친구',
+      ch: /^[A-Z]$/.test(String(cf.char_code || '')) ? cf.char_code : DEFAULT_CH,
+      color: normalizeHex(cf.color),
+      source: 'invite',
+      pillar: hasPillar ? cf.day_pillar_idx : undefined,
+      yearBranch: hasZodiac ? cf.zodiac : undefined,
+      zodiac: hasZodiac ? cf.zodiac : undefined,
+      mbti: M.isValid(cf.mbti) ? cf.mbti : '',
+      addedAt: cf.since ? (Date.parse(cf.since) || Date.now()) : Date.now(),
+      remote: true
+    };
+  }
+
+  /* 서버 친구 목록을 로컬에 합친다. 바뀐 개수를 반환. */
+  function mergeCloudFriends(list) {
+    var changed = 0;
+    var keep = {};
+    (list || []).forEach(function (cf) {
+      if (!cf || !cf.user_id) return;
+      keep['usv_' + cf.user_id] = true;
+      var nf = cloudFriendToLocal(cf);
+      var cur = null;
+      for (var i = 0; i < state.friends.length; i++) {
+        if (state.friends[i].uid === cf.user_id || state.friends[i].id === nf.id) { cur = state.friends[i]; break; }
+      }
+      if (cur) {
+        var before = [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote].join('|');
+        cur.id = nf.id; cur.uid = cf.user_id; cur.name = nf.name; cur.ch = nf.ch; cur.color = nf.color;
+        cur.pillar = nf.pillar; cur.yearBranch = nf.yearBranch; cur.zodiac = nf.zodiac; cur.mbti = nf.mbti;
+        cur.source = 'invite'; cur.remote = true;
+        if (before !== [cur.name, cur.ch, cur.color, cur.pillar, cur.yearBranch, cur.mbti, cur.remote].join('|')) changed++;
+      } else {
+        state.friends.push(nf);
+        changed++;
+      }
+    });
+    // 서버에서 친구가 끊긴 사람은 목록에서도 내린다 (직접 등록·로컬 전용은 유지)
+    var kept = state.friends.filter(function (f) { return !f.uid || keep['usv_' + f.uid]; });
+    if (kept.length !== state.friends.length) { changed++; }
+    state.friends = kept;
+    return changed;
+  }
+
+  function safeRenderAfterSync() {
+    var ae = document.activeElement;
+    var tag = ae && ae.tagName ? ae.tagName : '';
+    if (ui.sheetOpen || ui.drawerOpen || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    render();
+  }
+
+  /* 전체 동기화: 프로필 올리기 → 기록 양방향 → 친구 목록 받기 */
+  function cloudSync(opts) {
+    opts = opts || {};
+    if (!state.onboarded || !state.me || !cloudReady()) return Promise.resolve({ skipped: true, ok: false });
+    if (opts.manual && navigator.onLine === false) {
+      return Promise.resolve({ ok: false, offline: true });
+    }
+    ensureCloudId();
+    if (cloudState.busy) { cloudState.queued = true; return cloudState.promise || Promise.resolve({ ok: false, busy: true }); }
+    cloudState.busy = true;
+    if (opts.manual) { cloudState.syncing = true; if (ui.screen === 'us') renderScreen(); }
+
+    var summary = { ok: false, added: 0, logsPulled: 0 };
+    var p = CL.upsertProfile(cloudProfileArgs()).then(function (res) {
+      if (res && res.profile && res.profile.friend_code) state.me.friendCode = res.profile.friend_code;
+      // 오프라인 때 못 보낸 초대 수락 재시도
+      var pend = (state.cloud.pendingAccepts || []).slice();
+      return pend.reduce(function (prev, uid) {
+        return prev.then(function () {
+          return CL.acceptInvite(state.me.userId, state.me.syncToken, uid).then(function () {
+            state.cloud.pendingAccepts = (state.cloud.pendingAccepts || []).filter(function (x) { return x !== uid; });
+          }, function () { /* 다음에 또 시도 */ });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      return CL.getLogs(state.me.userId, state.me.syncToken);
+    }).then(function (res) {
+      var remote = (res && res.logs) || [];
+      var remoteMap = {};
+      remote.forEach(function (r) { remoteMap[r.date_str] = r; });
+      remote.forEach(function (r) {
+        var local = state.logs[r.date_str];
+        var rts = Date.parse(r.updated_at) || 0;
+        if (!local || (local.savedAt || 0) < rts) {
+          state.logs[r.date_str] = { mood: r.mood, note: r.note || '', savedAt: rts };
+          summary.logsPulled++;
+        }
+      });
+      var pushes = [];
+      Object.keys(state.logs).forEach(function (ds) {
+        var l = state.logs[ds];
+        if (!l || !l.mood) return;
+        var r = remoteMap[ds];
+        if (!r || (l.savedAt || 0) > (Date.parse(r.updated_at) || 0)) {
+          pushes.push(CL.saveLog(state.me.userId, state.me.syncToken, ds, l.mood, l.note || '', new Date(l.savedAt || Date.now()).toISOString()).catch(function () { /* 다음 동기화에 재시도 */ }));
+        }
+      });
+      return Promise.all(pushes);
+    }).then(function () {
+      return CL.getFriends(state.me.userId, state.me.syncToken);
+    }).then(function (res) {
+      var list = (res && res.friends) || [];
+      summary.added = mergeCloudFriends(list);
+      state.cloud.lastSyncAt = Date.now();
+      state.cloud.lastError = '';
+      summary.ok = true;
+    }).catch(function (err) {
+      summary.error = (err && err.message) || 'error';
+      state.cloud.lastError = summary.error;
+    }).then(function () {
+      cloudState.busy = false;
+      cloudState.syncing = false;
+      saveState();
+      if (opts.manual) { if (ui.screen === 'us') renderScreen(); }
+      else if (summary.ok && summary.added) safeRenderAfterSync();
+      if (cloudState.queued) { cloudState.queued = false; return cloudSync({}); }
+      return summary;
+    });
+    cloudState.promise = p;
+    return p;
+  }
+
+  function cloudSummaryToast(summary) {
+    if (!summary || summary.ok === false) {
+      if (summary && summary.offline) { toast('오프라인이라 지금은 맞출 수 없어요'); return; }
+      toast('지금은 연결할 수 없어요 · 잠시 후 다시 시도해 주세요');
+      return;
+    }
+    if (summary.added) toast('새 친구 ' + summary.added + '명을 불러왔어요');
+    else toast('최신 상태로 맞췄어요');
+  }
+
+  function cloudPushLog(ds) {
+    if (!state.me || !state.me.userId || !cloudReady() || navigator.onLine === false) return;
+    var l = state.logs[ds];
+    if (!l || !l.mood) return;
+    CL.saveLog(state.me.userId, state.me.syncToken, ds, l.mood, l.note || '', new Date(l.savedAt || Date.now()).toISOString()).then(function () {
+      state.cloud.lastSyncAt = Date.now();
+      state.cloud.lastError = '';
+      saveState();
+    }, function (err) {
+      state.cloud.lastError = (err && err.message) || 'error';
+      saveState();
+    });
+  }
+
+  function cloudDeleteLog(ds) {
+    if (!state.me || !state.me.userId || !cloudReady() || navigator.onLine === false) return;
+    CL.deleteLog(state.me.userId, state.me.syncToken, ds).catch(function () { /* 다음 동기화에 반영 */ });
+  }
+
+  function cloudRemoveFriend(uidStr) {
+    if (!uidStr || !state.me || !state.me.userId || !cloudReady() || navigator.onLine === false) return;
+    CL.removeFriend(state.me.userId, state.me.syncToken, uidStr).catch(function () { /* 다음 동기화에 반영 */ });
+  }
+
+  function cloudAcceptFlow(inv, uidStr) {
+    ensureCloudId();
+    CL.upsertProfile(cloudProfileArgs()).then(function (res) {
+      if (res && res.profile && res.profile.friend_code) state.me.friendCode = res.profile.friend_code;
+      return CL.acceptInvite(state.me.userId, state.me.syncToken, uidStr);
+    }).then(function (res) {
+      var inviter = res && res.inviter;
+      if (inviter) {
+        var nf = cloudFriendToLocal(Object.assign({ user_id: inviter.user_id, since: null }, inviter));
+        var exists = state.friends.some(function (f) { return f.uid === inviter.user_id; });
+        if (!exists) state.friends.push(nf);
+        else state.friends = state.friends.map(function (f) { return f.uid === inviter.user_id ? nf : f; });
+        saveState();
+      }
+      toast(inv.n + '님과 친구가 됐어요 · 서로의 어스에 나타나요');
+      safeRenderAfterSync();
+      return cloudSync({ afterAccept: true });
+    }).catch(function () {
+      // 오프라인 등: 로컬에 추가해 두고 온라인될 때 수락 재시도
+      var already = state.friends.some(function (f) { return f.uid === uidStr; });
+      if (!already) {
+        state.friends.push({
+          id: 'usv_' + uidStr, uid: uidStr, name: inv.n, ch: inv.c, color: inv.k, source: 'invite',
+          pillar: inv.d, yearBranch: inv.y, zodiac: inv.y, mbti: inv.m || '', addedAt: Date.now()
+        });
+      }
+      state.cloud.pendingAccepts = state.cloud.pendingAccepts || [];
+      if (state.cloud.pendingAccepts.indexOf(uidStr) === -1) state.cloud.pendingAccepts.push(uidStr);
+      saveState();
+      toast(inv.n + '님을 추가했어요 · 연결되면 서로의 어스에 나타나요');
+      safeRenderAfterSync();
+    });
+  }
+
+  /* ───────── 문의 · 오류 제보 ───────── */
+  function openFeedbackSheet() {
+    ui.feedback = { category: 'bug', message: '', sending: false };
+    var html = feedbackSheetHTML();
+    if (ui.sheetOpen) updateSheet(html); else openSheet(html);
+  }
+  function feedbackSheetHTML() {
+    var f = ui.feedback || { category: 'bug', message: '' };
+    var cats = [['bug', '오류 제보'], ['idea', '아이디어'], ['other', '기타']];
+    var chips = cats.map(function (c) {
+      return '<button class="chip-btn ' + (f.category === c[0] ? 'on' : '') + '" data-action="feedback-cat" data-cat="' + c[0] + '">' + c[1] + '</button>';
+    }).join('');
+    return '<div class="sheet-handle"></div>' +
+      '<div class="sheet-head"><h2>문의 · 오류 제보</h2><button class="icon-btn" data-action="sheet-close" aria-label="닫기">✕</button></div>' +
+      '<p class="sheet-desc">불편한 점이나 아이디어를 보내 주세요. 확인 후 반영할게요.</p>' +
+      '<div class="fb-cats">' + chips + '</div>' +
+      '<textarea class="fb-textarea" data-field="feedback.message" maxlength="1000" rows="5" placeholder="어떤 점이 불편했는지 적어 주세요">' + esc(f.message || '') + '</textarea>' +
+      '<div class="sheet-actions"><button class="ghost-btn" data-action="sheet-close">취소</button>' +
+        '<button class="primary-btn" data-action="feedback-send"' + (f.sending ? ' disabled' : '') + '>' + (f.sending ? '보내는 중…' : '보내기') + '</button></div>' +
+      '<p class="foot-note">보내는 내용: 선택한 종류 · 입력한 글 · 닉네임 · 앱 버전 · 기기 정보</p>';
+  }
+  function sendFeedback() {
+    var f = ui.feedback;
+    if (!f || f.sending) return;
+    var msg = String(f.message || '').trim();
+    if (!msg) { toast('내용을 입력해 주세요'); return; }
+    if (!cloudReady() || navigator.onLine === false) { toast('오프라인이에요 · 연결되면 다시 보내 주세요'); return; }
+    f.sending = true;
+    updateSheet(feedbackSheetHTML());
+    ensureCloudId();
+    var payload = {
+      message: msg, category: f.category || 'bug',
+      userId: state.me ? state.me.userId : null, nickname: state.me ? state.me.name : null,
+      appVersion: CL.APP_VERSION, userAgent: (navigator.userAgent || '').slice(0, 300)
+    };
+    CL.submitFeedback(payload).then(function () {
+      ui.feedback = null;
+      closeSheet();
+      toast('접수했어요 · 확인 후 반영할게요');
+    }, function () {
+      if (ui.feedback) { ui.feedback.sending = false; updateSheet(feedbackSheetHTML()); }
+      toast('보내지 못했어요 · 잠시 후 다시 시도해 주세요');
+    });
   }
 
   /* ───────── 초대 ───────── */
@@ -1082,41 +1382,51 @@
   }
   function inviteUrl() {
     if (!state.me) return '';
-    return appBaseUrl() + '?invite=' + S.encodeInvite(state.me);
+    var me = ensureCloudId() || state.me;
+    return appBaseUrl() + '?invite=' + S.encodeInvite(state.me) + (me.userId ? '&uid=' + encodeURIComponent(me.userId) : '');
   }
   function showInviteSheet(inv) {
+    var online = !!inv.uid;
     openSheet('<div class="sheet-handle"></div>' +
       '<div class="sheet-head"><h2>' + esc(inv.n) + '님의 초대</h2><button class="icon-btn" data-action="invite-dismiss" aria-label="닫기">✕</button></div>' +
       '<div class="invite-preview"><div class="invite-char">' + charSVG(inv.c, 'happy', inv.k) + '</div></div>' +
       '<div class="badge-center"><span class="pill-badge">사주 정보 비공개 연결</span></div>' +
       '<p class="sheet-desc" style="text-align:center;margin-top:10px">사주 기운만 암호처럼 담겨 있어요.<br>생일·시간은 보이지 않아요.</p>' +
       '<div class="sheet-actions"><button class="ghost-btn" data-action="invite-dismiss">나중에</button><button class="primary-btn" data-action="invite-accept">친구 추가</button></div>' +
-      '<p class="foot-note">MVP · 이 기기에만 저장돼요. 다른 기기와 자동 동기화되지 않아요.</p>');
+      '<p class="foot-note">' + (online ? '친구 추가를 누르면 서로의 어스에 자동으로 나타나요 · 클라우드 동기화' : '오프라인 초대 · 이 기기에만 저장돼요') + '</p>');
   }
   function acceptInvite() {
     var inv = ui.pendingInvite;
     if (!inv) return;
-    var exists = state.friends.some(function (f) {
-      return f.source === 'invite' && f.name === inv.n && f.ch === inv.c && f.pillar === inv.d;
-    });
-    if (exists) {
-      toast('이미 추가된 친구예요');
-    } else {
-      state.friends.push({
-        id: uid(), name: inv.n, ch: inv.c, color: inv.k, source: 'invite',
-        pillar: inv.d, yearBranch: inv.y, mbti: inv.m || '', addedAt: Date.now()
-      });
-      saveState();
-      toast(inv.n + '님을 친구로 추가했어요');
-    }
+    var uidStr = inv.uid || '';
     ui.pendingInvite = null;
     cleanInviteUrl();
     closeSheet();
     ui.screen = 'us'; ui.usTab = 'daily';
     state.settings.screen = 'us'; state.settings.usTab = 'daily';
-    saveState();
+
+    if (!uidStr || !cloudReady() || navigator.onLine === false) {
+      var exists = state.friends.some(function (f) {
+        return f.source === 'invite' && f.name === inv.n && f.ch === inv.c && f.pillar === inv.d;
+      });
+      if (exists) toast('이미 추가된 친구예요');
+      else {
+        state.friends.push({
+          id: uidStr ? ('usv_' + uidStr) : uid(), uid: uidStr || undefined, name: inv.n, ch: inv.c, color: inv.k, source: 'invite',
+          pillar: inv.d, yearBranch: inv.y, zodiac: inv.y, mbti: inv.m || '', addedAt: Date.now()
+        });
+        toast(inv.n + '님을 친구로 추가했어요');
+      }
+      saveState();
+      render();
+      window.scrollTo(0, 0);
+      return;
+    }
+
+    // 온라인: 내 프로필을 올린 뒤 양방향 친구 수락 RPC — 서로의 어스에 자동으로 나타난다
     render();
     window.scrollTo(0, 0);
+    cloudAcceptFlow(inv, uidStr);
   }
   function dismissInvite() {
     ui.pendingInvite = null;
@@ -1127,6 +1437,7 @@
     try {
       var u = new URL(location.href);
       u.searchParams.delete('invite');
+      u.searchParams.delete('uid');
       history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
     } catch (e) { /* ignore */ }
   }
@@ -1134,10 +1445,28 @@
     try {
       var params = new URLSearchParams(location.search);
       var code = params.get('invite');
-      if (!code) return;
-      var inv = S.decodeInvite(code);
-      if (!inv) { cleanInviteUrl(); return; }
-      ui.pendingInvite = inv;
+      var uid = params.get('uid') || '';
+      if (!code && !uid) return;
+      if (code) {
+        var inv = S.decodeInvite(code);
+        if (!inv) { cleanInviteUrl(); return; }
+        inv.uid = uid;
+        ui.pendingInvite = inv;
+        return;
+      }
+      // uid 만 있는 초대 링크: 공개 카드로 미리보기를 만든다
+      if (cloudReady() && navigator.onLine !== false) {
+        CL.getPublicCard(uid).then(function (card) {
+          if (!card || !card.user_id) { cleanInviteUrl(); return; }
+          ui.pendingInvite = {
+            v: 1, n: String(card.nickname || '').slice(0, 20), c: /^[A-Z]$/.test(card.char_code || '') ? card.char_code : DEFAULT_CH,
+            k: normalizeHex(card.color), d: typeof card.day_pillar_idx === 'number' ? card.day_pillar_idx : 0,
+            y: typeof card.zodiac === 'number' ? card.zodiac : 0, m: M.isValid(card.mbti) ? card.mbti : '', uid: card.user_id
+          };
+          if (state.onboarded && state.me) showInviteSheet(ui.pendingInvite);
+          else if (ui.onb) render();
+        }, function () { /* 오프라인 등 */ });
+      }
     } catch (e) { /* ignore */ }
   }
 
@@ -1344,16 +1673,19 @@
       case 'ask-delete-friend': {
         var df = state.friends.filter(function (x) { return x.id === el.dataset.id; })[0];
         if (!df) break;
-        confirmSheet(df.name + '님을 지울까요?', '이 기기에서만 지워져요.', 'delete-friend-yes', { id: df.id }, '지우기');
+        if (df.uid) confirmSheet(df.name + '님을 지울까요?', '친구 목록에서 지워지고, 서로의 목록에서도 사라져요.', 'delete-friend-yes', { id: df.id }, '지우기');
+        else confirmSheet(df.name + '님을 지울까요?', '이 기기에서만 지워져요.', 'delete-friend-yes', { id: df.id }, '지우기');
         break;
       }
       case 'delete-friend-yes': {
+        var gone = state.friends.filter(function (x) { return x.id === el.dataset.id; })[0];
         state.friends = state.friends.filter(function (x) { return x.id !== el.dataset.id; });
         ui.selected = ui.selected.filter(function (x) { return x !== el.dataset.id; });
         saveState();
         closeSheet();
         renderScreen();
         toast('삭제했어요');
+        if (gone && gone.uid) cloudRemoveFriend(gone.uid);
         break;
       }
       case 'copy-invite':
@@ -1361,6 +1693,24 @@
           toast(ok ? '초대 링크를 복사했어요' : '복사하지 못했어요 — 길게 눌러 복사해 주세요');
         });
         break;
+      case 'copy-friend-code':
+        copyText(state.me.friendCode || '').then(function (ok) {
+          toast(ok ? '친구 코드를 복사했어요' : '복사하지 못했어요');
+        });
+        break;
+      case 'cloud-refresh': {
+        if (cloudState.syncing) break;
+        cloudSync({ manual: true }).then(cloudSummaryToast);
+        break;
+      }
+      case 'open-feedback': openFeedbackSheet(); break;
+      case 'feedback-cat':
+        if (ui.feedback) {
+          ui.feedback.category = el.dataset.cat || 'bug';
+          updateSheet(feedbackSheetHTML());
+        }
+        break;
+      case 'feedback-send': sendFeedback(); break;
       case 'mbti-filter':
         ui.mbtiFilter = el.dataset.grade;
         renderScreen();
@@ -1404,6 +1754,7 @@
         closeSheet();
         render();
         toast('삭제했어요');
+        cloudDeleteLog(dd);
         break;
       }
       case 'ob-ch':
@@ -1528,6 +1879,7 @@
     else if (field === 'manual.birthDate') { ui.manual.birthDate = val; syncManualZodiac(); }
     else if (field === 'manual.mbti') ui.manual.mbti = val;
     else if (field === 'logNote') ui.logDraftNote = val;
+    else if (field === 'feedback.message') { if (ui.feedback) ui.feedback.message = val; }
     else return false;
     return true;
   }
@@ -1561,6 +1913,16 @@
     if (state.onboarded && state.me && ui.pendingInvite) showInviteSheet(ui.pendingInvite);
     else if (state.onboarded && state.me) setTimeout(maybeShowInstallPrompt, 650);
     registerSW();
+    scheduleCloudSync();
+  }
+
+  function scheduleCloudSync() {
+    if (!state.onboarded || !state.me || !cloudReady()) return;
+    setTimeout(function () { cloudSync({}); }, 450);
+    window.addEventListener('online', function () { cloudSync({}); });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible' && Date.now() - (state.cloud.lastSyncAt || 0) > 60000) cloudSync({});
+    });
   }
 
   function registerSW() {
