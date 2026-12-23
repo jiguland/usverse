@@ -47,7 +47,9 @@ node test_engine.js   # 59개 단언 통과 (일진 기준일·결정성·날짜
 
 - `manifest.json` — `name: usverse`, `display: standalone`, `theme_color/background_color: #FFFDF9`, icons 192/512
 - 아이콘 — 실제 **U** 캐릭터 벡터를 크림 `#FFFDF9` 배경에 올린 `icon-512.png` · `icon-192.png` · `apple-touch-icon.png`(180) · `favicon.png`(64)
-- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능
+- **동적 아이콘** — 저장된 내 캐릭터+색으로 `apple-touch-icon`(180) · `icon`(64·192)을 canvas PNG data URL로 덮어쓴다(`app.js` · `applyCharacterIcon`). 설정의 `내 캐릭터 아이콘 저장`은 512×512 `usverse-icon-{캐릭터}.png`를 내려준다. 초기화하거나 캐릭터가 없으면 위 정적 파일로 폴백
+  - iOS Safari: `apple-touch-icon` 동적 반영(홈 화면에 추가 시). Android Chrome WebAPK는 `manifest.json`의 정적 아이콘(U)을 쓰므로 동적 아이콘 미반영
+- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v2`)
 
 ## 한계 (MVP)
 

@@ -101,6 +101,112 @@
       '</svg>';
   }
 
+  /* ───────── 동적 앱 아이콘 (내 캐릭터) ─────────
+   * 실제 vectors.js 경로를 canvas Path2D로 그려 512/192/180/64 PNG data URL을 만든다.
+   * 비율은 tools/make_icons.py(정적 U 아이콘)와 동일: 크림 #FFFDF9 배경, 0.72(64px는 0.78) 스케일, translateY -1.5%. */
+  var ICON_BG = '#FFFDF9';
+  var ICON_INK = '#222222';
+  var ICON_LINKS = [
+    { sel: 'link[rel="apple-touch-icon"]', rel: 'apple-touch-icon', sizes: '180x180', fallback: 'apple-touch-icon.png', size: 180 },
+    { sel: 'link[rel="icon"][sizes="64x64"]', rel: 'icon', sizes: '64x64', fallback: 'favicon.png', size: 64 },
+    { sel: 'link[rel="icon"][sizes="192x192"]', rel: 'icon', sizes: '192x192', fallback: 'icon-192.png', size: 192 }
+  ];
+  var iconDataCache = {};
+  var iconCacheOrder = [];
+  var iconOriginalHref = null;
+
+  function iconCanvas(ch, color, size) {
+    var c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    var ctx = c.getContext && c.getContext('2d');
+    if (!ctx || typeof Path2D === 'undefined') return null;
+    ctx.fillStyle = ICON_BG;
+    ctx.fillRect(0, 0, size, size);
+    var set = V[ch] || V[DEFAULT_CH];
+    var arr = (set && (set.basic || set.happy || set.ok)) || null;
+    if (!arr) return c;
+    var body = arr[0], mouth = arr[1], outline = arr[2], face = arr[3];
+    var inner = size * (size <= 64 ? 0.78 : 0.72);
+    ctx.save();
+    ctx.translate(size / 2, size / 2 - inner * 0.015);
+    ctx.scale(inner / 2000, inner / 2000);
+    ctx.translate(-1000, -1000);
+    if (body) { ctx.fillStyle = normalizeHex(color); ctx.fill(new Path2D(body)); }
+    if (mouth) { ctx.fillStyle = '#FFFFFF'; ctx.fill(new Path2D(mouth)); }
+    if (outline) { ctx.fillStyle = ICON_INK; ctx.fill(new Path2D(outline), 'evenodd'); }
+    if (face) { ctx.fillStyle = ICON_INK; ctx.fill(new Path2D(face), 'evenodd'); }
+    ctx.restore();
+    return c;
+  }
+
+  function iconDataUrl(ch, color, size) {
+    var key = (ch || DEFAULT_CH) + '|' + normalizeHex(color) + '|' + size;
+    if (iconDataCache[key]) return iconDataCache[key];
+    var url = '';
+    try {
+      var c = iconCanvas(ch, color, size);
+      if (c) url = c.toDataURL('image/png');
+    } catch (e) { url = ''; }
+    if (!url) return '';
+    iconDataCache[key] = url;
+    iconCacheOrder.push(key);
+    while (iconCacheOrder.length > 24) delete iconDataCache[iconCacheOrder.shift()];
+    return url;
+  }
+
+  function iconLink(def) {
+    var el = $(def.sel);
+    if (!el) {
+      el = document.createElement('link');
+      el.setAttribute('rel', def.rel);
+      el.setAttribute('type', 'image/png');
+      el.setAttribute('sizes', def.sizes);
+      el.setAttribute('href', def.fallback);
+      document.head.appendChild(el);
+    }
+    return el;
+  }
+
+  function captureIconOriginals() {
+    if (iconOriginalHref) return;
+    iconOriginalHref = ICON_LINKS.map(function (def) { return iconLink(def).getAttribute('href'); });
+  }
+
+  function restoreStaticIcons() {
+    if (!iconOriginalHref) return;
+    ICON_LINKS.forEach(function (def, i) { iconLink(def).setAttribute('href', iconOriginalHref[i]); });
+  }
+
+  function applyCharacterIcon(ch, color) {
+    if (!ch) { restoreStaticIcons(); return; }
+    captureIconOriginals();
+    ICON_LINKS.forEach(function (def, i) {
+      var url = iconDataUrl(ch, color, def.size);
+      iconLink(def).setAttribute('href', url || iconOriginalHref[i]);
+    });
+  }
+
+  function updateIconPreview(scope, ch, color) {
+    $$('[data-icon-preview]', scope).forEach(function (img) {
+      var url = iconDataUrl(ch, color, 128);
+      if (url) img.src = url;
+    });
+  }
+
+  function downloadCharacterIcon(ch, color) {
+    var url = iconDataUrl(ch, color, 512);
+    if (!url) return false;
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'usverse-icon-' + (ch || DEFAULT_CH) + '.png';
+    a.rel = 'noopener';
+    a.style.display = 'none';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { if (a.parentNode) a.parentNode.removeChild(a); }, 0);
+    return true;
+  }
+
   function faceSVG(kind) {
     var st = 'fill="none" stroke="#3A3330" stroke-width="1.9" stroke-linecap="round"';
     function dot(x, y) { return '<circle cx="' + x + '" cy="' + y + '" r="1.7" fill="#3A3330"/>'; }
@@ -545,6 +651,7 @@
     $$('.ch-btn', scope).forEach(function (b) { b.classList.toggle('on', b.dataset.ch === obj.ch); });
     $$('.sw', scope).forEach(function (b) { b.classList.toggle('on', String(b.dataset.hex || '').toUpperCase() === String(obj.color || '').toUpperCase()); });
     $$('[data-preview-char]', scope).forEach(function (pv) { pv.innerHTML = charSVG(obj.ch, pv.dataset.previewMood || mood || 'basic', obj.color); });
+    updateIconPreview(scope, obj.ch, obj.color);
     $$('[data-color-name]', scope).forEach(function (cn) { cn.textContent = colorName(obj.color); });
     $$('input[type="color"]', scope).forEach(function (inp) { if (String(inp.value).toUpperCase() !== String(obj.color).toUpperCase()) inp.value = obj.color; });
   }
@@ -649,6 +756,18 @@
         '</div>' +
         '<div class="form-row"><label>MBTI (선택)</label><select class="select-input" data-field="settings.mbti">' + mbtiOpts + '</select></div>' +
         '<button class="primary-btn" data-action="settings-save">저장</button>' +
+      '</div>' +
+      '<div class="card icon-card">' +
+        '<div class="icon-row">' +
+          '<img class="icon-preview" data-icon-preview width="56" height="56" alt="내 캐릭터 앱 아이콘 미리보기" src="' + iconDataUrl(d.ch, d.color, 128) + '">' +
+          '<div class="icon-info">' +
+            '<button class="ghost-btn icon-save-btn" data-action="save-icon">' +
+              '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="M7.5 11l4.5 4.5 4.5-4.5"/><path d="M5 19.5h14"/></svg>' +
+              '<span>내 캐릭터 아이콘 저장</span>' +
+            '</button>' +
+            '<p class="icon-note">iOS Safari: 홈 화면에 추가 시 자동 반영 · Android는 정적 U 기본 아이콘</p>' +
+          '</div>' +
+        '</div>' +
       '</div>' +
       '<div class="card">' +
         '<h3>내 비공개 초대 링크</h3>' +
@@ -862,10 +981,12 @@
       $('#view').innerHTML = '';
       onbEl.hidden = false;
       onbEl.innerHTML = onboardingHTML();
+      restoreStaticIcons();
       return;
     }
     onbEl.hidden = true;
     onbEl.innerHTML = '';
+    applyCharacterIcon(state.me.ch, state.me.color);
     renderScreen();
     syncDrawer();
   }
@@ -1050,6 +1171,12 @@
         refreshPicker($('#view'), ui.settingsDraft, 'basic');
         break;
       case 'settings-save': saveSettings(); break;
+      case 'save-icon': {
+        var ic = ui.settingsDraft || state.me;
+        if (ic && downloadCharacterIcon(ic.ch, ic.color)) toast('아이콘 PNG 저장!');
+        else toast('아이콘을 만들 수 없어');
+        break;
+      }
       case 'reset-ask':
         confirmSheet('모든 데이터를 지울까요?', '캐릭터·친구·기록이 모두 사라지고 처음 화면으로 돌아가요.', 'reset-yes', {}, '초기화');
         break;
@@ -1152,6 +1279,7 @@
 
   /* ───────── 시작 ───────── */
   function init() {
+    captureIconOriginals();
     initInviteFromUrl();
     render();
     if (state.onboarded && state.me && ui.pendingInvite) showInviteSheet(ui.pendingInvite);
