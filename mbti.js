@@ -214,7 +214,9 @@
     };
     var pool = DAILY_TIPS[day.stemEl].filter(function (t) { return t.cond === dyn[t.dim]; });
     if (!pool.length) return '가벼운 대화';
-    var idx = Math.floor(rand01(dateStr + '|mbtitip|' + a + '|' + b + '|' + day.stemEl) * pool.length) % pool.length;
+    // v14: 두 유형을 사전순으로 정렬한 시드 → A×B와 B×A가 같은 오늘의 포인트를 갖는다
+    var lo = a <= b ? a : b, hi = a <= b ? b : a;
+    var idx = Math.floor(rand01(dateStr + '|mbtitip|' + lo + '|' + hi + '|' + day.stemEl) * pool.length) % pool.length;
     return pool[idx].text;
   }
 

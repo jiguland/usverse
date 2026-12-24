@@ -1516,12 +1516,13 @@
 
   function mbtiBestWhy(a, b, info, seed) {
     if (a === b) return a + ' 같은 유형, 편하게 통해요';
+    function pt(x, y, sep) { return x <= y ? (x + sep + y) : (y + sep + x); }
     var w = [];
     if (a[1] === b[1]) w.push({ k: 12, t: a[1] + '·' + b[1] + ' 같은 결, 대화가 잘 통해요' });
-    else w.push({ k: 3, t: a[1] + '↔' + b[1] + ' 다른 시선, 새로운 관점이에요' });
-    if (a[0] !== b[0]) w.push({ k: 6, t: a[0] + '↔' + b[0] + ' 보완, 텐션 균형이에요' });
-    if (a[2] !== b[2]) w.push({ k: 7, t: a[2] + '↔' + b[2] + ' 보완, 판단이 균형 잡혀요' });
-    if (a[3] !== b[3]) w.push({ k: 6, t: a[3] + '↔' + b[3] + ' 보완, 템포가 맞아요' });
+    else w.push({ k: 3, t: pt(a[1], b[1], '↔') + ' 다른 시선, 새로운 관점이에요' });
+    if (a[0] !== b[0]) w.push({ k: 6, t: pt(a[0], b[0], '↔') + ' 보완, 텐션 균형이에요' });
+    if (a[2] !== b[2]) w.push({ k: 7, t: pt(a[2], b[2], '↔') + ' 보완, 판단이 균형 잡혀요' });
+    if (a[3] !== b[3]) w.push({ k: 6, t: pt(a[3], b[3], '↔') + ' 보완, 템포가 맞아요' });
     w.sort(function (x, y) { return y.k - x.k; });
     return w[0].t;
   }
@@ -1542,16 +1543,17 @@
   }
 
   function mbtiWarnWhy(a, b, info, seed) {
+    function pt(x, y, sep) { return x <= y ? (x + sep + y) : (y + sep + x); }
     var out = [];
     if (info && Number(info.delta) < 0 && info.reason) {
       var rp = String(info.reason).split('·');
       out.push('오늘은 ' + (rp[0] || '').trim() + ' · ' + (rp[1] || '').trim());
     }
     if (a[0] === b[0]) out.push(a[0] === 'E' ? '둘 다 E, 말이 길어질 수 있어요' : '둘 다 I, 먼저 말 걸기가 어려워요');
-    if (a[1] !== b[1]) out.push(a[1] + '↔' + b[1] + ' 생각 결 차이, 설명은 천천히');
+    if (a[1] !== b[1]) out.push(pt(a[1], b[1], '↔') + ' 생각 결 차이, 설명은 천천히');
     if (a[2] === b[2]) out.push(a[2] === 'T' ? '둘 다 T, 팩폭은 살짝 참아요' : '둘 다 F, 감정이 앞서기 쉬워요');
-    if (a[3] !== b[3]) out.push(a[3] + '↔' + b[3] + ' 템포 차이, 한 박자 여유');
-    if (a[2] !== b[2]) out.push(a[2] + '↔' + b[2] + ' 표현 방식 차이, 한 박자 여유');
+    if (a[3] !== b[3]) out.push(pt(a[3], b[3], '↔') + ' 템포 차이, 한 박자 여유');
+    if (a[2] !== b[2]) out.push(pt(a[2], b[2], '↔') + ' 표현 방식 차이, 한 박자 여유');
     if (!out.length) out.push('취향 차이, 한 박자 여유를 둬요');
     return hashPick(out, seed + '|mwarnwhy');
   }
@@ -1584,13 +1586,27 @@
       }
     }
     var el = [0, 0, 0, 0, 0];
-    if (a.elemIdx >= 0) el[a.elemIdx]++;
-    if (b.elemIdx >= 0) el[b.elemIdx]++;
+    var isMbti = kind === 'mbti';
+    // v14: MBTI 카드는 상대가 '유형'이라 상대 오행이 없다 → 내 오행만 넣으면 A×B·B×A가 달라지므로 중립(둘 다 없음)으로 본다
+    if (!isMbti) {
+      if (a.elemIdx >= 0) el[a.elemIdx]++;
+      if (b.elemIdx >= 0) el[b.elemIdx]++;
+    }
     var brDelta = 0;
-    if (a.branch >= 0 && b.branch >= 0 && S && typeof S.branchRelation === 'function') {
+    if (!isMbti && a.branch >= 0 && b.branch >= 0 && S && typeof S.branchRelation === 'function') {
       try { brDelta = S.branchRelation(a.branch, b.branch).delta || 0; } catch (e2) { brDelta = 0; }
     }
-    var seed = dateStr + '|balance|' + kind + '|' + (a.name || '') + '|' + (b.name || '') + '|' + score;
+    // v14: 시드를 정규화 — 호출 순서를 바꿔도 같은 쌍이면 같은 밸런스 4지표
+    var seed;
+    if (isMbti) {
+      var mts = [ma, mb].sort();
+      seed = dateStr + '|balance|' + kind + '|' + mts.join('|') + '|' + score;
+    } else {
+      var pk = (S && typeof S.pairSeedKey === 'function' && a.raw && b.raw)
+        ? S.pairSeedKey(a.raw, b.raw)
+        : [String(a.name || '') + '|' + String(a.ch || ''), String(b.name || '') + '|' + String(b.ch || '')].sort().join('|');
+      seed = dateStr + '|balance|' + kind + '|' + pk + '|' + score;
+    }
     function j(k) { return ((S && typeof S.rand01 === 'function') ? S.rand01(seed + '|' + k) : 0.5) - 0.5; }
     function cp(v) { return Math.max(30, Math.min(97, Math.round(v))); }
     var s = Number(score) || 60;
@@ -1626,7 +1642,11 @@
     var members = [meInfo, otherInfo];
     var score = Number(r.score) || 0;
     var verdict = String(r.verdict || '');
-    var seed = dateStr + '|daily|' + meInfo.name + '|' + otherInfo.name + '|' + score;
+    // v14: 두 사람을 정규화한 쌍 키로 시드 → 지구→주디·주디→지구가 같은 태그·헤드라인
+    var pairKey = (S && typeof S.pairSeedKey === 'function')
+      ? S.pairSeedKey(o.me || {}, o.friend || {})
+      : [meInfo.name, otherInfo.name].slice().sort().join('|');
+    var seed = dateStr + '|daily|' + pairKey + '|' + score;
     var angles = [210, 330];
     return {
       kind: 'daily', theme: o.theme, dateStr: dateStr,
@@ -1681,7 +1701,9 @@
     var verdict = (M && M.verdict) ? M.verdict(score) : '';
     var d = Number(info.delta) || 0;
     var deltaTxt = (d > 0 ? '+' : '') + d;
-    var seed = dateStr + '|mbti|' + myType + '|' + target + '|' + score;
+    // v14: 두 유형을 사전순으로 정렬한 시드 → ENFP×INFJ와 INFJ×ENFP가 같은 태그·헤드라인
+    var tpair = [myType, target].sort();
+    var seed = dateStr + '|mbti|' + tpair[0] + '|' + tpair[1] + '|' + score;
     var angles = [210, 330];
     var line = (M && M.line) ? M.line(myType, target) : '';
     var tip = (M && M.dailyTip) ? M.dailyTip(myType, target, dateStr) : '';

@@ -460,11 +460,38 @@
   var GROUP_CAUTIONS = ['한 명씩 발언', '역할 분담', '시간 엄수', '결정은 신속히', '지출은 각자', '짧은 만남'];
   var GROUP_ACTIONS = ['역할 분담', '한 명씩 발언', '가벼운 모임', '기념사진 한 장', '짧은 만남', '먼저 연락'];
 
+  /* ── v14 쌍 정규화 ──
+   * 두 사람을 기기·호출 순서와 무관한 결정론적 키로 정렬한다.
+   * 같은 두 사람이면 누가 '나'로 보든 always 같은 (canonA, canonB) 순서가 되므로
+   * 점수·지표·추천·조심할 점·verdict가 100% 대칭이 된다.
+   * 키에는 생년월일·시간 원문(기기에 따라 있고 없음) 대신 어느 기기에서나 동일한
+   * 일주 인덱스·띠·이름·캐릭터·MBTI만 쓴다. */
+  function canonKeyOf(person, chart) {
+    var ch = chart || chartOf(person);
+    var name = String((person && person.name) || '').trim();
+    var cc = String((person && person.ch) || '');
+    var mb = String((ch && ch.mbti) || '');
+    if (ch.kind === 'saju') return 's' + pad2(ch.day.idx) + '|' + name + '|' + cc + '|' + mb;
+    if (ch.kind === 'zodiac') return 'z' + pad2(ch.zodiac) + '|' + name + '|' + cc + '|' + mb;
+    return 'b|' + name + '|' + cc + '|' + mb;
+  }
+
+  // 쌍 시드 키 — personA/personB 순서를 바꿔도 항상 같은 문자열
+  function pairSeedKey(personA, personB) {
+    var ka = canonKeyOf(personA, chartOf(personA));
+    var kb = canonKeyOf(personB, chartOf(personB));
+    return kb < ka ? (kb + '|' + ka) : (ka + '|' + kb);
+  }
+
   function compatBetween(personA, personB, dateStr, salt) {
     var t = todayInfo(dateStr).day;
     var A = chartOf(personA), B = chartOf(personB);
-    var ida = pairIdOf(personA, 'A'), idb = pairIdOf(personB, 'B');
-    var seed = dateStr + '|' + ida + '|' + idb + (salt || '');
+    var kA = canonKeyOf(personA, A), kB = canonKeyOf(personB, B);
+    var swap = kB < kA;                 // true → personB가 정규화상 먼저
+    var cA = swap ? B : A;              // 정규화 첫 번째 사람(차트)
+    var cB = swap ? A : B;              // 정규화 두 번째 사람(차트)
+    var cKA = swap ? kB : kA, cKB = swap ? kA : kB;
+    var seed = dateStr + '|' + cKA + '|' + cKB + (salt || '');
     var jitter = (rand01(seed + '|pair') - 0.5) * 9; // -4.5..+4.5
 
     var baseCompat = 62, todayDelta = 0, mbtiDelta = 0;
@@ -472,21 +499,27 @@
     var synergy = '무난한 조합';
     var detailLine = '오늘의 기운만 반영했어요';
 
-    if (A.kind === 'saju' && B.kind === 'saju') {
+    if (cA.kind === 'saju' && cB.kind === 'saju') {
       method = '사주 궁합';
-      var stemRel = elementRelation(B.day.stemEl, A.day.stemEl);
-      var brRel = branchRelation(A.day.branch, B.day.branch);
+      // 정규화 방향으로 한 번만 계산 → 누가 봐도 같은 기본 케미 (오행 극 방향 비대칭 제거)
+      var stemRel = elementRelation(cB.day.stemEl, cA.day.stemEl);
+      var brRel = branchRelation(cA.day.branch, cB.day.branch);
       baseCompat = 62 + stemRel.delta * 1.15 + brRel.delta * 2.0;
-      todayDelta = (elementRelation(t.stemEl, A.day.stemEl).delta * 0.55 + branchRelation(t.branch, A.day.branch).delta * 0.5 +
-        elementRelation(t.stemEl, B.day.stemEl).delta * 0.55 + branchRelation(t.branch, B.day.branch).delta * 0.5) * 0.6;
+      // 오늘 일진 보정은 두 사람 각각의 일간·일지와의 관계를 모두 더한다 (대칭)
+      todayDelta = (elementRelation(t.stemEl, cA.day.stemEl).delta * 0.55 + branchRelation(t.branch, cA.day.branch).delta * 0.5 +
+        elementRelation(t.stemEl, cB.day.stemEl).delta * 0.55 + branchRelation(t.branch, cB.day.branch).delta * 0.5) * 0.6;
       synergy = (stemRel.type === '생아' || stemRel.type === '아생' ? '오행 상생' : stemRel.type === '비화' ? '같은 기운' : stemRel.type === '아극' ? '주고받는 기운' : '서로 누름')
         + ' · ' + (brRel.type === 'none' ? '무난' : brRel.label);
-      detailLine = '내 ' + ELEM_NAMES[A.day.stemEl] + ' · 상대 ' + ELEM_NAMES[B.day.stemEl] + ' / ' + stemRel.label;
+      // 관점 문구만 조회자(personA = '나') 시점으로 미러링
+      var myEl = swap ? cB.day.stemEl : cA.day.stemEl;
+      var otherEl = swap ? cA.day.stemEl : cB.day.stemEl;
+      var viewerRelLabel = swap ? elementRelation(cA.day.stemEl, cB.day.stemEl).label : stemRel.label;
+      detailLine = '내 ' + ELEM_NAMES[myEl] + ' · 상대 ' + ELEM_NAMES[otherEl] + ' / ' + viewerRelLabel;
       if (brRel.delta >= 5) detailLine += ' / 지지 ' + brRel.label;
       else if (brRel.delta <= -4) detailLine += ' / 지지 ' + brRel.label + ' 주의';
-    } else if (A.kind === 'saju' || B.kind === 'saju') {
-      var sajuP = A.kind === 'saju' ? A : B;
-      var otherP = A.kind === 'saju' ? B : A;
+    } else if (cA.kind === 'saju' || cB.kind === 'saju') {
+      var sajuP = cA.kind === 'saju' ? cA : cB;
+      var otherP = cA.kind === 'saju' ? cB : cA;
       if (otherP.kind === 'zodiac') {
         method = '띠 궁합';
         var sb = sajuP.yearBranch != null ? sajuP.yearBranch : sajuP.day.branch;
@@ -511,19 +544,19 @@
         detailLine = '정보가 적어 기본으로 봤어요';
       }
     } else {
-      if (A.kind === 'zodiac' && B.kind === 'zodiac') {
+      if (cA.kind === 'zodiac' && cB.kind === 'zodiac') {
         method = '띠 궁합';
-        var zr = branchRelation(A.zodiac, B.zodiac);
+        var zr = branchRelation(cA.zodiac, cB.zodiac);
         baseCompat = 60 + zr.delta * 2.1;
-        todayDelta = (branchRelation(t.branch, A.zodiac).delta + branchRelation(t.branch, B.zodiac).delta) * 0.25;
+        todayDelta = (branchRelation(t.branch, cA.zodiac).delta + branchRelation(t.branch, cB.zodiac).delta) * 0.25;
         synergy = '띠 ' + (zr.type === 'none' ? '무난' : zr.label);
-        detailLine = '띠 ' + ZODIAC[A.zodiac] + ' ↔ ' + ZODIAC[B.zodiac];
-      } else if (A.mbti && B.mbti) {
+        detailLine = '띠 ' + ZODIAC[cA.zodiac] + ' ↔ ' + ZODIAC[cB.zodiac];
+      } else if (cA.mbti && cB.mbti) {
         method = 'MBTI 궁합';
-        baseCompat = mbtiBaseSafe(A.mbti, B.mbti);
+        baseCompat = mbtiBaseSafe(cA.mbti, cB.mbti);
         todayDelta = 0;
         synergy = 'MBTI · ' + (baseCompat >= 78 ? '잘 통함' : baseCompat >= 62 ? '무난' : '차이 큼');
-        detailLine = A.mbti + ' ↔ ' + B.mbti;
+        detailLine = cA.mbti + ' ↔ ' + cB.mbti;
       } else {
         method = '기본 궁합';
         baseCompat = 62;
@@ -533,8 +566,8 @@
       }
     }
 
-    if (A.mbti && B.mbti && method !== 'MBTI 궁합') {
-      mbtiDelta = (mbtiBaseSafe(A.mbti, B.mbti) - 70) * 0.12; // ±2.4
+    if (cA.mbti && cB.mbti && method !== 'MBTI 궁합') {
+      mbtiDelta = (mbtiBaseSafe(cA.mbti, cB.mbti) - 70) * 0.12; // ±2.4
     }
 
     var score = clamp(Math.round(baseCompat + todayDelta + mbtiDelta + jitter), 24, 99);
@@ -556,7 +589,7 @@
       breakdown: [
         { label: '기본 케미', value: clamp(Math.round(baseCompat + mbtiDelta), 10, 99) },
         { label: '오늘 기운', value: clamp(Math.round(60 + todayDelta * 2 + jitter), 10, 99) },
-        { label: '대화 호흡', value: clamp(Math.round(60 + (A.mbti && B.mbti ? (mbtiBaseSafe(A.mbti, B.mbti) - 70) : 0) + jitter * 0.8), 10, 99) }
+        { label: '대화 호흡', value: clamp(Math.round(60 + (cA.mbti && cB.mbti ? (mbtiBaseSafe(cA.mbti, cB.mbti) - 70) : 0) + jitter * 0.8), 10, 99) }
       ]
     };
   }
@@ -695,6 +728,8 @@
     dailyFortune: dailyFortune,
     pairCompatibility: pairCompatibility,
     compatBetween: compatBetween,
+    canonKeyOf: canonKeyOf,
+    pairSeedKey: pairSeedKey,
     dailyCompatList: dailyCompatList,
     groupChemistry: groupChemistry,
     encodeInvite: encodeInvite,

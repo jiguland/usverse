@@ -207,5 +207,113 @@ for (let i = 0; i < 365; i++) {
 }
 eq(bad, 0, '1년 운세 전수 점검');
 
+/* 10. 만세력 기준일 교차 검증 (외부 만세력 4곳 대조값) */
+{
+  // 2026-12-24 = 임신(壬申·수·금) — 공명사주·혜원당·명리연구소·홍심당 등 교차 확인
+  // 1900-01-31 = 갑진(甲辰) — DateDB·밑줄사주·한국만세·만세력.kr 교차 확인
+  // 1996-03-14 = 경술(庚戌·금) — 주디 실사용 대조값 · 1997-03-14 = 을묘(乙卯·목) [97년생 오타 시나리오]
+  const refs2 = [
+    ['1996-03-14', '경술', '금'], ['1996-03-18', '갑인', '목'], ['1996-03-19', '을묘', '목'], ['1996-03-28', '갑자', '목'],
+    ['1997-03-14', '을묘', '목'], ['2026-12-24', '임신', '수'], ['2026-12-23', '신미', '금'], ['1900-01-31', '갑진', '목'], ['1900-01-01', '갑술', '목']
+  ];
+  refs2.forEach(([d, want, wantEl]) => {
+    const pl = S.dayPillar(d);
+    eq(pl.name, want, '만세력 일주 ' + d);
+    eq(pl.stemElName, wantEl, '만세력 일간 오행 ' + d);
+  });
+  // 날짜 파싱은 타임존에 흔들리지 않아야 한다 (일주는 정수 JDN 공식 — new Date UTC 자정 파싱 미사용)
+  eq(S.dayPillar('2026-12-24').idx, 8, '2026-12-24 일주 index 8(임신)');
+  eq(S.dayPillar('1996-03-14').idx, 46, '1996-03-14 일주 index 46(경술)');
+}
+
+/* 11. v14 대칭성 전수 테스트 — score(A,B) === score(B,A), action·caution·verdict·metrics 100% 일치 */
+{
+  const NAMES60 = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자은', '차오', '카이', '타니', '파도', '하늘', '가비', '나비', '다비', '라비', '마비', '바비',
+    '세라', '아린', '지오', '유진', '현우', '서윤', '도담', '은솔', '한별', '노을', '별하', '단비', '슬기', '겨울', '봄이', '여름', '가을', '소담', '예람', '찬솔',
+    '다솜', '해온', '미르', '누리', '초아', '가람', '도윤', '서아', '시아', '에린', '하린', '윤슬', '태오', '이안', '로아', '수아', '지안', '하람', '은호', '채운'];
+  const MB16 = ['ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP', 'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ'];
+  // 60명 전원 생년월일 기반 사주 — 일주가 60갑자 전체를 고루 덮도록(37일 간격, 서로소) + 시간·MBTI 다양
+  const sajuPool = NAMES60.map((nm, i) => ({
+    name: nm, ch: String.fromCharCode(65 + (i % 26)), color: '#D3F5DC',
+    birthDate: S.addDays('1988-02-03', i * 37 + (i % 5)),
+    birthTime: i % 3 === 0 ? '' : (i % 3 === 1 ? '09:30' : '18:10'),
+    mbti: MB16[i % 16]
+  }));
+  function asInvite(p) { // 다른 기기에서 초대 링크로 받은 친구 모습(생년월일 없이 일주·띠만)
+    const b = S.pillarsFromBirth(p.birthDate, p.birthTime);
+    return { name: p.name, ch: p.ch, color: p.color, pillar: b.day.idx, yearBranch: b.year.branch, mbti: p.mbti, source: 'invite' };
+  }
+  const dates = ['2026-12-24', '2026-12-25', '2026-07-07', '2026-01-01', '2025-03-15'];
+  const sig = (r) => JSON.stringify([r.score, r.verdict, r.grade, r.temperature, r.method, r.synergy, r.caution, r.action, r.breakdown]);
+  let asym = [], crossAsym = [], pairsChecked = 0, crossChecked = 0;
+  const distinctEls = new Set(), distinctPillars = new Set(), distinctMbti = new Set();
+  sajuPool.forEach(p => { const b = S.pillarsFromBirth(p.birthDate, p.birthTime); distinctEls.add(b.day.stemEl); distinctPillars.add(b.day.idx); distinctMbti.add(p.mbti); });
+  for (let i = 0; i < sajuPool.length; i++) {
+    for (let j = i + 1; j < sajuPool.length; j++) {
+      const A = sajuPool[i], B = sajuPool[j];
+      const Ai = asInvite(A), Bi = asInvite(B);
+      for (const d of dates) {
+        const ab = S.compatBetween(A, B, d, ''), ba = S.compatBetween(B, A, d, '');
+        pairsChecked++;
+        if (sig(ab) !== sig(ba)) asym.push(A.name + '×' + B.name + '@' + d + ' ' + sig(ab) + ' vs ' + sig(ba));
+        // 다른 기기 시나리오: 지구 기기(me=A, friend=초대로 받은 B) vs 주디 기기(me=B, friend=초대로 받은 A)
+        const dev1 = S.compatBetween(A, Bi, d, ''), dev2 = S.compatBetween(B, Ai, d, '');
+        crossChecked++;
+        if (sig(dev1) !== sig(dev2)) crossAsym.push(A.name + '↔' + B.name + '@' + d);
+        // 관점 문구는 조회자 시점으로 미러링 (내 X · 상대 Y / 상대가 나를 누르면 '나를 누르는 기운')
+        const ca = S.pillarsFromBirth(A.birthDate, A.birthTime).day, cb = S.pillarsFromBirth(B.birthDate, B.birthTime).day;
+        const wantAB = '내 ' + S.ELEM_NAMES[ca.stemEl] + ' · 상대 ' + S.ELEM_NAMES[cb.stemEl] + ' / ' + S.elementRelation(cb.stemEl, ca.stemEl).label;
+        const wantBA = '내 ' + S.ELEM_NAMES[cb.stemEl] + ' · 상대 ' + S.ELEM_NAMES[ca.stemEl] + ' / ' + S.elementRelation(ca.stemEl, cb.stemEl).label;
+        if (dev1.detailLine.indexOf(wantAB) !== 0) asym.push('detail AB ' + A.name + '→' + B.name + ' ' + dev1.detailLine + ' != ' + wantAB);
+        if (dev2.detailLine.indexOf(wantBA) !== 0) asym.push('detail BA ' + B.name + '→' + A.name + ' ' + dev2.detailLine + ' != ' + wantBA);
+        // detailLine을 뺀 모든 수치·문구가 같은지 (초대 친구 표현과 생년월일 표현이 같은 계산을 내는지)
+        if (S.compatBetween(A, B, d, '').detailLine.indexOf('내 ' + S.ELEM_NAMES[ca.stemEl]) !== 0) asym.push('detail same-device ' + A.name + '→' + B.name);
+      }
+    }
+  }
+  eq(asym.length, 0, 'v14 사주쌍 대칭 (' + pairsChecked + '쌍×' + dates.length + '일) ' + asym.slice(0, 3).join(' ; '));
+  eq(crossAsym.length, 0, 'v14 다른 기기(생년월일 me vs 초대 친구) 대칭 (' + crossChecked + '회) ' + crossAsym.slice(0, 3).join(' ; '));
+  ok(pairsChecked >= 50 * 3, '대칭성 전수 쌍 수 ' + pairsChecked);
+  eq(distinctEls.size, 5, '표본 오행 5종');
+  eq(distinctPillars.size, 60, '표본 일주 60종');
+  eq(distinctMbti.size, 16, '표본 MBTI 16종');
+  console.log('  v14 대칭성: ' + pairsChecked + '쌍(60명×' + dates.length + '일) + 크로스기기 ' + crossChecked + '회 — 불일치 ' + (asym.length + crossAsym.length));
+
+  // 유형이 섞인 쌍(사주·띠·MBTI만·정보 없음) 도 전수 대칭
+  const mixed = [
+    sajuPool[0], sajuPool[1], asInvite(sajuPool[2]), asInvite(sajuPool[3]),
+    { name: '띠쥐', ch: 'A', zodiac: 0, mbti: 'ISTJ' }, { name: '띠소', ch: 'B', zodiac: 1, mbti: 'ESFP' }, { name: '띠호랑이', ch: 'C', zodiac: 2, mbti: '' },
+    { name: '엠비티아이', ch: 'D', mbti: 'ENFP' }, { name: '엠비티아이2', ch: 'E', mbti: 'ISTJ' }, { name: '엠비티아이3', ch: 'F', mbti: 'ENFP' },
+    { name: '아는사람', ch: 'G' }, { name: '아는사람2', ch: 'H' }
+  ];
+  let mixAsym = [], mixChecked = 0;
+  for (let i = 0; i < mixed.length; i++) for (let j = i + 1; j < mixed.length; j++) for (const d of ['2026-12-24', '2026-06-01']) {
+    const ab = S.compatBetween(mixed[i], mixed[j], d, ''), ba = S.compatBetween(mixed[j], mixed[i], d, '');
+    mixChecked++;
+    if (sig(ab) !== sig(ba)) mixAsym.push(mixed[i].name + '×' + mixed[j].name + '@' + d + ' ' + ab.score + ' vs ' + ba.score);
+  }
+  eq(mixAsym.length, 0, 'v14 유형 혼합 쌍 대칭 (' + mixChecked + '회) ' + mixAsym.slice(0, 3).join(' ; '));
+
+  // 실사용 회귀 케이스: 지구(ESTP·토, 1996-05-31) × 주디(ENFJ·목, 97년생 입력 1997-03-14)
+  // 수정 전: 지구→주디 52점·'함께 식사/지출은 각자' vs 주디→지구 60점·'사진 한 장/고집 주의'
+  const jiguMe = { name: '지구', ch: 'G', color: '#FFF3DC', birthDate: '1996-05-31', birthTime: '', mbti: 'ESTP' };
+  const jiguInv = { name: '지구', ch: 'G', color: '#FFF3DC', pillar: 4, yearBranch: 0, mbti: 'ESTP' };
+  const judiInv = { name: '주디', ch: 'J', color: '#FFD3BF', pillar: 51, yearBranch: 1, mbti: 'ENFJ' };
+  const judiMe = { name: '주디', ch: 'J', color: '#FFD3BF', birthDate: '1997-03-14', birthTime: '', mbti: 'ENFJ' };
+  for (const d of ['2026-12-23', '2026-12-24', '2026-12-25']) {
+    const r1 = S.pairCompatibility(jiguMe, judiInv, d);
+    const r2 = S.pairCompatibility(judiMe, jiguInv, d);
+    eq(r1.score, r2.score, '지구↔주디 ' + d + ' 점수 대칭');
+    eq(r1.action, r2.action, '지구↔주디 ' + d + ' 추천 일치');
+    eq(r1.caution, r2.caution, '지구↔주디 ' + d + ' 조심 일치');
+    eq(r1.verdict, r2.verdict, '지구↔주디 ' + d + ' verdict 일치');
+    eq(r1.synergy, r2.synergy, '지구↔주디 ' + d + ' synergy 일치');
+    eq(JSON.stringify(r1.breakdown), JSON.stringify(r2.breakdown), '지구↔주디 ' + d + ' 3지표 일치');
+    ok(r1.detailLine.indexOf('내 토 · 상대 목') === 0 && r2.detailLine.indexOf('내 목 · 상대 토') === 0, '지구↔주디 ' + d + ' 관점 문구 미러링: ' + r1.detailLine + ' / ' + r2.detailLine);
+  }
+  const r24 = S.pairCompatibility(jiguMe, judiInv, '2026-12-24');
+  console.log('  지구×주디 2026-12-24: ' + r24.score + '점 ' + r24.verdict + ' · ' + r24.action + ' · ' + r24.caution + ' · ' + r24.detailLine + ' (양방향 동일)');
+}
+
 console.log('\n결과: pass ' + pass + ' / fail ' + fail);
 process.exit(fail ? 1 : 0);

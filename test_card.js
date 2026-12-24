@@ -252,5 +252,80 @@ ok(finite(mn) !== finite(m4), '날짜별 카드 변화');
   ok(!/NaN|undefined/.test(md(same)), 'mbti 같은 유형 NaN 없음');
 }
 
+/* 9. v14 대칭성 — dailyModel(A,B) vs dailyModel(B,A), mbtiModel(A,B) vs mbtiModel(B,A) */
+{
+  const NAMES = ['가온', '나래', '다온', '라온', '마루', '바다', '사랑', '아라', '자은', '차오', '카이', '타니', '파도', '하늘', '가비', '나비', '다비', '라비', '마비', '바비', '세라', '아린', '지오', '유진'];
+  const MB16 = ['ISTJ', 'ISFJ', 'INFJ', 'INTJ', 'ISTP', 'ISFP', 'INFP', 'INTP', 'ESTP', 'ESFP', 'ENFP', 'ENTP', 'ESTJ', 'ESFJ', 'ENFJ', 'ENTJ'];
+  const people = NAMES.map((nm, i) => ({
+    name: nm, ch: String.fromCharCode(65 + (i % 26)), color: '#D3F5DC',
+    birthDate: S.addDays('1990-04-11', i * 53 + (i % 4)), birthTime: i % 2 ? '09:30' : '', mbti: MB16[i % 16]
+  }));
+  function invite(p) {
+    const b = S.pillarsFromBirth(p.birthDate, p.birthTime);
+    return { name: p.name, ch: p.ch, color: p.color, pillar: b.day.idx, yearBranch: b.year.branch, mbti: p.mbti, source: 'invite' };
+  }
+  function dm(me, fr, date) {
+    return SH.models.daily({ me, friend: fr, result: S.pairCompatibility(me, fr, date), dateStr: date, theme: 'light' });
+  }
+  const cardSig = (m) => JSON.stringify([m.score, m.verdict, m.headline, m.best.score, m.best.tag, m.warn.tag, m.warn.why, m.energy, m.tipLabel, m.tip, m.footerQ, m.hubKicker]);
+  const cdates = ['2026-12-24', '2026-12-25', '2026-07-07'];
+  let dAsym = [], devAsym = [], dChecked = 0;
+  for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) for (const date of cdates) {
+    const A = people[i], B = people[j];
+    const m1 = dm(A, B, date), m2 = dm(B, A, date);
+    dChecked++;
+    if (cardSig(m1) !== cardSig(m2)) dAsym.push(A.name + '↔' + B.name + '@' + date + ' ' + cardSig(m1) + ' vs ' + cardSig(m2));
+    // 다른 기기: 지구 기기(me=A, friend=초대 B) vs 주디 기기(me=B, friend=초대 A)
+    const v1 = dm(A, invite(B), date), v2 = dm(B, invite(A), date);
+    if (cardSig(v1) !== cardSig(v2)) devAsym.push(A.name + '↔' + B.name + '@' + date);
+    // 베스트 이유(관점 문구)만 미러링: 내 X·상대 Y → 내 Y·상대 X
+    const ca = S.pillarsFromBirth(A.birthDate, A.birthTime).day, cb = S.pillarsFromBirth(B.birthDate, B.birthTime).day;
+    const preA = S.ELEM_NAMES[ca.stemEl] + '·' + S.ELEM_NAMES[cb.stemEl] + ' ';
+    const preB = S.ELEM_NAMES[cb.stemEl] + '·' + S.ELEM_NAMES[ca.stemEl] + ' ';
+    if (v1.best.why.indexOf(preA) !== 0) dAsym.push('whyA ' + v1.best.why + ' != ' + preA);
+    if (v2.best.why.indexOf(preB) !== 0) dAsym.push('whyB ' + v2.best.why + ' != ' + preB);
+  }
+  eq(dAsym.length, 0, 'v14 dailyModel(A,B)↔(B,A) 완전 일치 (' + dChecked + '회) ' + dAsym.slice(0, 3).join(' ; '));
+  eq(devAsym.length, 0, 'v14 dailyModel 다른 기기(초대 친구) 일치 ' + devAsym.slice(0, 3).join(' ; '));
+  ok(dChecked >= 300, 'dailyModel 대칭 검증 ' + dChecked + '회');
+  console.log('  v14 일일 카드 대칭: ' + dChecked + '회 비교 — 점수·4지표·추천·주의·헤드라인·태그 불일치 0');
+
+  // 지구 × 주디 실사용 회귀 (다른 기기 구성)
+  const jiguMe = { name: '지구', ch: 'G', color: '#FFF3DC', birthDate: '1996-05-31', birthTime: '', mbti: 'ESTP' };
+  const jiguInv = { name: '지구', ch: 'G', color: '#FFF3DC', pillar: 4, yearBranch: 0, mbti: 'ESTP' };
+  const judiInv = { name: '주디', ch: 'J', color: '#FFD3BF', pillar: 51, yearBranch: 1, mbti: 'ENFJ' };
+  const judiMe = { name: '주디', ch: 'J', color: '#FFD3BF', birthDate: '1997-03-14', birthTime: '', mbti: 'ENFJ' };
+  for (const date of ['2026-12-24', '2026-12-25']) {
+    const g = dm(jiguMe, judiInv, date), j = dm(judiMe, jiguInv, date);
+    eq(cardSig(g), cardSig(j), '지구↔주디 dailyModel ' + date + ' 완전 일치');
+    eq(g.best.why, '토·목 ' + S.elementRelation(0, 2).label, '지구 화면 베스트 이유(토·목 나를 누르는 기운)');
+    eq(j.best.why, '목·토 ' + S.elementRelation(2, 0).label, '주디 화면 베스트 이유(목·토 내가 누르는 기운)');
+  }
+
+  // MBTI 궁합 카드 — 유형 16종 쌍 전수 × 날짜 3일
+  const meA = { name: '지민', ch: 'J', color: '#FFF3DC', birthDate: '1999-11-28', birthTime: '', mbti: 'ENFP' };
+  const meB = { name: '하윤', ch: 'H', color: '#FFD3BF', birthDate: '1995-01-14', birthTime: '', mbti: 'INFJ' };
+  const mbtiSig = (m) => JSON.stringify([m.score, m.verdict, m.headline, m.best.score, m.best.tag, m.best.why, m.warn.tag, m.warn.why, m.energy, m.tipLabel, m.tip, m.footerQ, m.hubKicker, m.hubCaption]);
+  let mAsym = [], mChecked = 0;
+  for (const date of cdates) {
+    const dp = S.dayPillar(date);
+    for (let i = 0; i < M.TYPES.length; i++) for (let j = i + 1; j < M.TYPES.length; j++) {
+      const ta = M.TYPES[i], tb = M.TYPES[j];
+      const ia = M.breakdown(ta, tb, date, dp), ib = M.breakdown(tb, ta, date, dp);
+      mChecked++;
+      if (ia.score !== ib.score || ia.baseScore !== ib.baseScore || ia.delta !== ib.delta || ia.reason !== ib.reason) mAsym.push('breakdown ' + ta + '×' + tb + '@' + date);
+      const pA = Object.assign({}, meA, { mbti: ta }), pB = Object.assign({}, meB, { mbti: tb });
+      const m1 = SH.models.mbti({ me: pA, myType: ta, targetType: tb, info: ia, dateStr: date, theme: 'light' });
+      const m2 = SH.models.mbti({ me: pB, myType: tb, targetType: ta, info: ib, dateStr: date, theme: 'light' });
+      if (mbtiSig(m1) !== mbtiSig(m2)) mAsym.push(ta + '×' + tb + '@' + date + ' ' + mbtiSig(m1) + ' vs ' + mbtiSig(m2));
+      if (M.dailyTip(ta, tb, date) !== M.dailyTip(tb, ta, date)) mAsym.push('dailyTip ' + ta + '×' + tb + '@' + date);
+      if (M.line(ta, tb) !== M.line(tb, ta)) mAsym.push('line ' + ta + '×' + tb);
+    }
+  }
+  eq(mAsym.length, 0, 'v14 MBTI 카드·breakdown A×B↔B×A 완전 일치 (' + mChecked + '회) ' + mAsym.slice(0, 3).join(' ; '));
+  ok(mChecked >= 300, 'mbti 대칭 검증 ' + mChecked + '회');
+  console.log('  v14 MBTI 카드 대칭: ' + mChecked + '회 비교 — 점수·4지표·팁·포인트·헤드라인 불일치 0');
+}
+
 console.log('결과: pass ' + pass + ' / fail ' + fail);
 if (fail) process.exit(1);
