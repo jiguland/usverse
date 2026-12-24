@@ -1251,9 +1251,12 @@
     cloudState.busy = true;
     if (opts.manual) { cloudState.syncing = true; if (ui.screen === 'us') renderScreen(); }
 
-    var summary = { ok: false, added: 0, logsPulled: 0 };
+    var summary = { ok: false, added: 0, logsPulled: 0, friendCodeUpdated: false };
     var p = CL.upsertProfile(cloudProfileArgs()).then(function (res) {
-      if (res && res.profile && res.profile.friend_code) state.me.friendCode = res.profile.friend_code;
+      if (res && res.profile && res.profile.friend_code) {
+        if (state.me.friendCode !== res.profile.friend_code) summary.friendCodeUpdated = true;
+        state.me.friendCode = res.profile.friend_code;
+      }
       // 오프라인 때 못 보낸 초대 수락 재시도
       var pend = (state.cloud.pendingAccepts || []).slice();
       return pend.reduce(function (prev, uid) {
@@ -1303,7 +1306,7 @@
       cloudState.syncing = false;
       saveState();
       if (opts.manual) { if (ui.screen === 'us') renderScreen(); }
-      else if (summary.ok && summary.added) safeRenderAfterSync();
+      else if (summary.ok && (summary.added || summary.friendCodeUpdated)) safeRenderAfterSync();
       if (cloudState.queued) { cloudState.queued = false; return cloudSync({}); }
       return summary;
     });
@@ -1376,6 +1379,36 @@
       saveState();
       toast(inv.n + '님을 추가했어요 · 연결되면 서로의 어스에 나타나요');
       safeRenderAfterSync();
+    });
+  }
+
+  /* 코드 초대(?c=USV-####) 수락 — upsertProfile 후 acceptInvite(코드)로 양방향 연결 */
+  function cloudAcceptCodeFlow(code) {
+    ensureCloudId();
+    CL.upsertProfile(cloudProfileArgs()).then(function (res) {
+      if (res && res.profile && res.profile.friend_code) state.me.friendCode = res.profile.friend_code;
+      return CL.acceptInvite(state.me.userId, state.me.syncToken, code);
+    }).then(function (res) {
+      var inviter = res && res.inviter;
+      if (!inviter || !inviter.user_id) throw new Error('inviter_not_found');
+      var nf = cloudFriendToLocal(inviter);
+      var exists = state.friends.some(function (f) { return f.uid === inviter.user_id; });
+      if (!exists) state.friends.push(nf);
+      state.cloud.lastSyncAt = Date.now();
+      state.cloud.lastError = '';
+      saveState();
+      render();
+      toast(nf.name + '님과 친구가 됐어요 · 서로의 어스에 나타나요');
+      cloudSync({});
+    }).catch(function (err) {
+      var msg = (err && err.message) || '';
+      if (msg.indexOf('cannot_add_self') !== -1) { toast('내 코드는 추가할 수 없어요'); return; }
+      if (msg.indexOf('inviter_not_found') !== -1) { toast('친구 코드를 다시 확인해 주세요'); return; }
+      // 오프라인 등: 연결되면 다시 수락 재시도
+      state.cloud.pendingAccepts = state.cloud.pendingAccepts || [];
+      if (state.cloud.pendingAccepts.indexOf(code) === -1) state.cloud.pendingAccepts.push(code);
+      saveState();
+      toast('연결되면 친구로 이어져요 · 잠시 후 다시 시도해 주세요');
     });
   }
 
@@ -1501,9 +1534,22 @@
   function inviteUrl() {
     if (!state.me) return '';
     var me = ensureCloudId() || state.me;
+    /* 친구 코드(USV-####)가 있으면 짧은 링크 https://usverse.kr/?c=USV-#### 로 초대한다 */
+    if (me.friendCode && /^USV-[0-9]{4}$/.test(String(me.friendCode))) {
+      return appBaseUrl() + '?c=' + encodeURIComponent(me.friendCode);
+    }
     return appBaseUrl() + '?invite=' + S.encodeInvite(state.me) + (me.userId ? '&uid=' + encodeURIComponent(me.userId) : '');
   }
   function showInviteSheet(inv) {
+    if (inv.code) {
+      openSheet('<div class="sheet-handle"></div>' +
+        '<div class="sheet-head"><h2>친구 코드 초대</h2><button class="icon-btn" data-action="invite-dismiss" aria-label="닫기">✕</button></div>' +
+        '<div class="badge-center"><span class="pill-badge">사주 정보 비공개 연결</span></div>' +
+        '<p class="sheet-desc" style="text-align:center;margin-top:10px">친구 코드 <b>' + esc(inv.code) + '</b>님과 친구가 될까요?<br>수락하면 서로의 어스에 자동으로 나타나요.</p>' +
+        '<div class="sheet-actions"><button class="ghost-btn" data-action="invite-dismiss">나중에</button><button class="primary-btn" data-action="invite-accept">친구 추가</button></div>' +
+        '<p class="foot-note">친구 추가를 누르면 서로의 어스에 자동으로 나타나요 · 클라우드 동기화</p>');
+      return;
+    }
     var online = !!inv.uid;
     openSheet('<div class="sheet-handle"></div>' +
       '<div class="sheet-head"><h2>' + esc(inv.n) + '님의 초대</h2><button class="icon-btn" data-action="invite-dismiss" aria-label="닫기">✕</button></div>' +
@@ -1516,6 +1562,33 @@
   function acceptInvite() {
     var inv = ui.pendingInvite;
     if (!inv) return;
+    if (inv.code) {
+      var codeStr = inv.code;
+      ui.pendingInvite = null;
+      cleanInviteUrl();
+      closeSheet();
+      ui.screen = 'us'; ui.usTab = 'daily';
+      state.settings.screen = 'us'; state.settings.usTab = 'daily';
+      if (state.friends.some(function (f) { return f.friendCode === codeStr; })) {
+        saveState();
+        render();
+        window.scrollTo(0, 0);
+        toast('이미 친구 목록에 있어요');
+        return;
+      }
+      saveState();
+      render();
+      window.scrollTo(0, 0);
+      if (!cloudReady() || navigator.onLine === false) {
+        state.cloud.pendingAccepts = state.cloud.pendingAccepts || [];
+        if (state.cloud.pendingAccepts.indexOf(codeStr) === -1) state.cloud.pendingAccepts.push(codeStr);
+        saveState();
+        toast('연결되면 친구로 이어져요 · 잠시 후 다시 시도해 주세요');
+        return;
+      }
+      cloudAcceptCodeFlow(codeStr);
+      return;
+    }
     var uidStr = inv.uid || '';
     ui.pendingInvite = null;
     cleanInviteUrl();
@@ -1556,6 +1629,7 @@
       var u = new URL(location.href);
       u.searchParams.delete('invite');
       u.searchParams.delete('uid');
+      u.searchParams.delete('c');
       history.replaceState(null, '', u.pathname + (u.search || '') + (u.hash || ''));
     } catch (e) { /* ignore */ }
   }
@@ -1563,13 +1637,21 @@
     try {
       var params = new URLSearchParams(location.search);
       var code = params.get('invite');
+      var rawC = params.get('c');
       var uid = params.get('uid') || '';
-      if (!code && !uid) return;
+      if (!code && !rawC && !uid) return;
       if (code) {
         var inv = S.decodeInvite(code);
         if (!inv) { cleanInviteUrl(); return; }
         inv.uid = uid;
         ui.pendingInvite = inv;
+        return;
+      }
+      // 짧은 초대 링크 ?c=USV-#### — 공개 조회 RPC 없이 코드로 바로 양방향 친구 수락
+      if (rawC) {
+        var fc = normalizeFriendCode(rawC);
+        if (!fc) { cleanInviteUrl(); return; }
+        ui.pendingInvite = { code: fc };
         return;
       }
       // uid 만 있는 초대 링크: 공개 카드로 미리보기를 만든다
