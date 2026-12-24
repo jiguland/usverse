@@ -9,7 +9,7 @@
 
   var BASE = 'https://paytbebvodpegxphvyyz.supabase.co';
   var KEY = 'sb_publishable_Gv3VOvhPlcQAI7BT_Z3v1g_5iUxQldU';
-  var APP_VERSION = 'usverse-v8';
+  var APP_VERSION = 'usverse-v9';
 
   function rpc(fn, args) {
     if (typeof fetch !== 'function') return Promise.reject(new Error('no_fetch'));

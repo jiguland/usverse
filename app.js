@@ -775,6 +775,13 @@
       '<div class="foot-note">MBTI는 재미로 보는 참고용 · 점수 = 기본 궁합 + 오늘 일진 오행 보정</div>';
   }
 
+  function storyCardBtnHTML(kind, attr) {
+    return '<button class="story-card-btn" data-action="share-card" data-kind="' + kind + '" ' + attr + '>' +
+      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<rect x="4" y="3.3" width="16" height="17.4" rx="4.2"/><path d="M12 7.4v7M9.1 11.6l2.9 3 2.9-3M8.3 17.2h7.4"/></svg>' +
+      '<span>스토리 카드 저장</span></button>';
+  }
+
   function compatDetailHTML(r, friend) {
     var me = state.me;
     var bd = r.breakdown.map(function (b) {
@@ -792,6 +799,7 @@
       '<div class="big-verdict">' + esc(r.verdict) + '</div>' +
       '<div class="chip-row"><span class="chip">' + r.method + '</span><span class="chip">' + esc(r.temperature) + '</span><span class="chip">' + S.shortDateLabel(r.dateStr) + '</span></div>' +
       '<p class="detail-line">' + esc(r.synergy) + ' · ' + esc(r.detailLine) + '</p>' +
+      storyCardBtnHTML('daily', 'data-id="' + esc(friend.id) + '"') +
       '<div class="sheet-sec-title">오늘 케미 풀어보기</div>' + bd +
       '<div class="kv-list">' +
         '<div class="kv"><span>오늘 조심할 점</span><b>' + esc(r.caution) + '</b></div>' +
@@ -816,6 +824,7 @@
       '<div class="big-score">' + grp.score + '<small>점</small></div>' +
       '<div class="big-verdict">' + esc(grp.verdict) + '</div>' +
       '<div class="chip-row"><span class="chip">' + esc(grp.temperature) + '</span><span class="chip">' + S.shortDateLabel(grp.dateStr) + '</span></div>' +
+      storyCardBtnHTML('group', 'data-ids="' + esc((grp.friends || []).map(function (f) { return f.id; }).join(',')) + '"') +
       '<div class="sheet-sec-title">짝별 케미 <small>높은 순</small></div>' +
       '<div class="pair-chip-list">' + pairChips + '</div>' +
       '<div class="kv-list">' +
@@ -850,6 +859,7 @@
       '<div class="badge-center"><span class="reason-pill">' + esc(info.reason) + '</span></div>' +
       '<p class="mbti-day-note-sheet">' + dayNote + ' 기운 반영 · 기본 궁합 + 오늘 보정</p>' +
       '<div class="chip-row"><span class="chip">' + target + ' · ' + M.NAMES[target] + '</span><span class="chip">' + M.line(my, target) + '</span></div>' +
+      storyCardBtnHTML('mbti', 'data-target="' + target + '"') +
       '<div class="kv-list">' +
         '<div class="kv"><span>오늘의 포인트</span><b>' + esc(M.dailyTip(my, target, t)) + '</b></div>' +
         dims.map(function (d) { return '<div class="kv"><span>' + d[0] + '</span><b>' + d[1] + '</b></div>'; }).join('') +
@@ -1760,6 +1770,7 @@
         }
         break;
       }
+      case 'share-card': shareStoryCard(el); break;
       case 'group-view': {
         var picked = state.friends.filter(function (x) { return ui.selected.indexOf(x.id) !== -1; });
         if (picked.length < 2) { toast('2명 이상 선택해 주세요'); break; }
@@ -1924,6 +1935,41 @@
       case 'noop': break;
       default: break;
     }
+  }
+
+  function shareStoryCard(el) {
+    var SH = window.USVERSE_SHARE;
+    if (!SH || !SH.share) { toast('스토리 카드를 만들 수 없어요'); return; }
+    if (!el || el.disabled) return;
+    var kind = el.dataset.kind;
+    var t = todayStr();
+    var theme = (state.settings && state.settings.theme) || 'light';
+    var model = null;
+    if (kind === 'daily') {
+      var f = state.friends.filter(function (x) { return x.id === el.dataset.id; })[0];
+      if (f) model = SH.models.daily({ me: state.me, friend: f, result: S.pairCompatibility(state.me, f, t), dateStr: t, theme: theme });
+    } else if (kind === 'mbti') {
+      var target = el.dataset.target;
+      var my = state.me && state.me.mbti;
+      if (M.isValid(my) && M.isValid(target)) {
+        var dp = S.dayPillar(t);
+        model = SH.models.mbti({ me: state.me, myType: my, targetType: target, info: M.breakdown(my, target, t, dp), dateStr: t, theme: theme });
+      }
+    } else if (kind === 'group') {
+      var ids = String(el.dataset.ids || '').split(',').filter(Boolean);
+      var picked = state.friends.filter(function (x) { return ids.indexOf(x.id) !== -1; });
+      if (picked.length >= 2) model = SH.models.group({ me: state.me, friends: picked, group: S.groupChemistry(state.me, picked, t), dateStr: t, theme: theme });
+    }
+    if (!model) { toast('결과를 찾지 못했어요'); return; }
+    el.disabled = true;
+    SH.share(model).then(function (mode) {
+      if (mode === 'download') toast('스토리 카드 PNG를 저장했어요');
+      /* share: 공유 창에서 처리 · cancelled: 조용히 무시 */
+    }, function () {
+      toast('스토리 카드를 만들지 못했어요');
+    }).then(function () {
+      el.disabled = false;
+    });
   }
 
   function saveManual() {
