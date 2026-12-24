@@ -2,7 +2,7 @@
 
 > 우리 사이에도 매일 다른 우주가 있다 — 오늘의 운세와 관계 궁합
 
-- **라이브**: https://jiguland.github.io/usverse/
+- **라이브**: https://usverse.kr/ (GitHub Pages · `jiguland.github.io/usverse/`)
 - **성격**: 정적 클라이언트 앱 + Supabase Free 백엔드 (`$0/mo` · 서울 리전) · localStorage 즉시 저장(오프라인 우선) + 온라인일 때 조용히 클라우드 동기화 · GitHub Pages 배포 · PWA 설치 지원
 
 ## 화면
@@ -15,7 +15,7 @@
 | **설정** | 내 캐릭터(A~Z 26종 · 16색 팔레트 + 직접 색 · 닉네임 · 생년월일 · 태어난 시간(텍스트 입력: `1446`→`14:46`, `930`→`09:30`, `모름` 버튼) · MBTI), 초대 링크 · 친구 코드 · 클라우드 동기화 상태, **문의 · 오류 제보**(종류 칩 `오류 제보`/`아이디어`/`기타` + 내용 → 접수 토스트 `접수했어요 · 확인 후 반영할게요`), 다크 모드, 데이터 초기화 |
 
 - 왼쪽 슬라이드 드로어: `메인 / 어스(미니 U 캐릭터 아이콘) / 기록 / 설정(기어 아이콘)` + `다크 모드` 스위치(저장됨)
-- **스토리 공유 카드 (v9)**: 매일 궁합·MBTI 궁합·모임 케미 상세 시트의 `스토리 카드 저장` 버튼 → HTML5 Canvas로 인스타 스토리 9:16(1080×1920) PNG 생성. Web Share API 파일 공유가 가능하면 공유 시트, 아니면 PNG 다운로드. 라이트/다크 테마 반영 · 생년월일·시간 원문 미노출 · 광고 배너 없음
+- **스토리 공유 카드 (v10)**: 매일 궁합·MBTI 궁합·모임 케미 상세 시트의 `스토리 카드 저장` 버튼 → HTML5 Canvas로 인스타 스토리 9:16(1080×1920) PNG 생성. Web Share API 파일 공유가 가능하면 공유 시트, 아니면 PNG 다운로드. 라이트/다크 테마 반영 · 생년월일·시간 원문 미노출 · 광고 배너 없음 · **모임 케미 카드는 v10 승인 시안**(오르빗 히어로·점수 링·베스트/주의보 하이라이트·N인 포지션·에너지 밸런스·추천 메뉴·`usverse.kr`)
 - 상단 바: 햄버거 · `usverse` 텍스트 워드마크 · 알림 벨(알림 시트를 열면 오늘의 운세·MBTI·궁합·한 줄 일기 안내, 본 뒤 빨간 점 해제)
 - **홈 화면에 추가 안내**: 설치 앱(standalone)이 아니면 실행할 때마다 바텀 시트로 안내 — 항상 큰 기본 버튼 `홈 화면에 추가하기`가 `오늘 그만 보기` / `다시 보지 않기` 위에 있다. Android Chrome은 `beforeinstallprompt`로 네이티브 설치 창, 설치 창이 없는 환경(iOS·인앱·PC 등)에서는 누르면 주소를 클립보드에 복사하고 인라인 설치 안내를 펼친다(토스트 `주소를 복사했어요 · Chrome/Safari에서 열어 주세요`). `오늘 그만 보기`(24시간) / `다시 보지 않기`(localStorage)
 
@@ -43,6 +43,7 @@
 ```bash
 node --check app.js && node --check share-card.js && node --check saju.js && node --check mbti.js && node --check vectors.js
 node test_engine.js   # 94개 단언 통과 (일진 기준일·결정성·날짜별 변화·초대 인코딩·MBTI 오행 보정·문구 톤)
+node test_card.js     # 77개 단언 통과 (모임 카드 v10 모델 — 2~6인·결정론·생년월일 미노출·동점 쌍 분리)
 ```
 
 ## PWA
@@ -51,7 +52,7 @@ node test_engine.js   # 94개 단언 통과 (일진 기준일·결정성·날짜
 - 아이콘 — 실제 **U** 캐릭터 벡터를 크림 `#FFFDF9` 배경에 올린 `icon-512.png` · `icon-192.png` · `apple-touch-icon.png`(180) · `favicon.png`(64)
 - **동적 아이콘** — 저장된 내 캐릭터+색으로 `apple-touch-icon`(180) · `icon`(64·192)을 canvas PNG data URL로 덮어쓴다(`app.js` · `applyCharacterIcon`). 설정의 `내 캐릭터 아이콘 저장`은 512×512 `usverse-icon-{캐릭터}.png`를 내려준다. 초기화하거나 캐릭터가 없으면 위 정적 파일로 폴백
   - iOS Safari: `apple-touch-icon` 동적 반영(홈 화면에 추가 시). Android Chrome WebAPK는 `manifest.json`의 정적 아이콘(U)을 쓰므로 동적 아이콘 미반영
-- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v9`)
+- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v10`)
 - **OG 이미지** — `og-image.png` (1200×630, 실제 캐릭터 벡터 + Pretendard) · `index.html`에 Open Graph / Twitter `summary_large_image` 메타 (`og:image`·`twitter:image`에 `?v=4` 버전 쿼리로 카카오톡 캐시 갱신 유도)
 
 ## 클라우드 (Supabase Free · $0/mo · Northeast Asia (Seoul))
@@ -92,6 +93,7 @@ sw.js           서비스 워커 (캐시 usverse-v9)
 icon-*.png · apple-touch-icon.png · favicon.png   PWA 아이콘
 og-image.png    공유 미리보기 이미지 (1200×630)
 test_engine.js  엔진 테스트 (node)
+test_card.js    모임 카드 v10 모델 테스트 (node)
 test_cloud.py   Supabase RPC 라운드트립 테스트 (python requests)
 supabase_schema.sql  Supabase 테이블·RLS·RPC 스키마
 ```

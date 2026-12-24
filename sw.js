@@ -1,5 +1,5 @@
 /* usverse · service worker — PWA 설치 + 오프라인 앱 셸 캐시 (stale-while-revalidate) */
-var CACHE = 'usverse-v9';
+var CACHE = 'usverse-v10';
 var ASSETS = [
   './',
   './index.html',

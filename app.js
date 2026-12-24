@@ -1495,7 +1495,7 @@
   function appBaseUrl() {
     var base = (location.origin && location.origin !== 'null')
       ? (location.origin + location.pathname.replace(/index\.html$/, ''))
-      : 'https://jiguland.github.io/usverse/';
+      : 'https://usverse.kr/';
     return base.replace(/\/?$/, '/');
   }
   function inviteUrl() {
