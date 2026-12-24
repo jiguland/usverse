@@ -127,5 +127,130 @@ ok(finite(mn) !== finite(m4), '날짜별 카드 변화');
   ok(!(mt.best.a === mt.warn.a && mt.best.b === mt.warn.b), '동점이어도 best/warn 쌍 분리');
 }
 
+/* 7. 매일 궁합 2인 카드 v13 (v10 디자인 통일) */
+{
+  const fr = friends[0]; // 하윤 (생년월일·MBTI 있음)
+  const r = S.pairCompatibility(me, fr, D);
+  const d1 = SH.models.daily({ me, friend: fr, result: r, dateStr: D, theme: 'light' });
+  const d2 = SH.models.daily({ me, friend: fr, result: r, dateStr: D, theme: 'dark' });
+  const dd = (x) => JSON.stringify({ title: x.title, badge: x.badge, dateDot: x.dateDot, score: x.score, verdict: x.verdict, headline: x.headline, best: x.best, warn: x.warn, energy: x.energy, tipLabel: x.tipLabel, tip: x.tip, footerQ: x.footerQ, hubKicker: x.hubKicker, members: x.members.map(m => ({ n: m.name, b: m.badge, meta: m.meta, e: m.elemIdx, c: m.ch })), filename: x.filename, shareText: x.shareText });
+  eq(d1.kind, 'daily', 'daily kind');
+  eq(d1.badge, '오늘의 매일 궁합', 'daily 배지');
+  eq(d1.title, '지민 × 하윤', 'daily 제목');
+  eq(d1.dateDot, '2026.12.24 목', 'daily 날짜');
+  eq(d1.n, 2, 'daily n=2');
+  eq(d1.score, r.score, 'daily 점수 = pairCompatibility');
+  eq(d1.verdict, r.verdict, 'daily verdict');
+  eq(d1.members.length, 2, 'daily 멤버 2');
+  eq(d1.members[0].badge, '나', 'daily 나 뱃지');
+  eq(d1.members[1].badge, '상대', 'daily 상대 뱃지');
+  eq(d1.members[0].meta, 'ENFP · 목', 'daily 나 meta');
+  eq(d1.members[1].meta, 'INFJ · 목', 'daily 상대 meta');
+  eq(d1.best.label, '오늘의 케미 포인트', 'daily best 라벨');
+  eq(d1.warn.label, '조심할 포인트', 'daily warn 라벨');
+  eq(d1.best.score, r.score, 'daily best 점수 = 궁합 점수');
+  eq(d1.warn.score, null, 'daily warn 점수 없음');
+  eq(d1.warn.tag, r.caution, 'daily warn 태그 = caution');
+  ok(d1.best.tag && d1.best.why, 'daily best 태그·이유');
+  ok(d1.warn.why, 'daily warn 이유');
+  eq(d1.headline.hl, r.verdict, 'daily 헤드라인 강조 = verdict');
+  ok(d1.headline.pre && d1.headline.pre.slice(-1) === ' ', 'daily 헤드라인 pre');
+  ok(d1.headline.pre.indexOf(r.verdict) === -1, 'daily 헤드라인 중복 없음');
+  eq(d1.energy.map(e => e.label).join(','), '케미,대화,텐션,안정감', 'daily 밸런스 4지표');
+  ok(d1.energy.every(e => e.value >= 30 && e.value <= 97), 'daily 밸런스 범위');
+  ok(d1.tipLabel === '오늘의 추천' && d1.tip.indexOf('·') > 0, 'daily 추천 스트립');
+  eq(d1.footerQ, '오늘 너랑 나 몇 점?', 'daily 푸터 문구');
+  eq(d1.hubKicker, 'CHEMISTRY', 'daily 허브 라벨');
+  eq(d1._angles.join(','), '210,330', 'daily 궤도 각도');
+  ok(d1._points.length === 2 && d1._points[0].x < 540 && d1._points[1].x > 540 && Math.abs(d1._points[0].y - d1._points[1].y) < 1e-6 && Math.abs((d1._points[0].x + d1._points[1].x) / 2 - 540) < 1e-6, 'daily 대칭 궤도점');
+  eq(d1.filename, 'usverse-story-daily-2026-12-24.png', 'daily 파일명');
+  eq(d1.shareText, '오늘 너랑 나 몇 점?', 'daily 공유 문구');
+  ok(!/NaN|undefined/.test(dd(d1)), 'daily NaN/undefined 없음');
+  ok(!/1999-11-28|1995-01-14/.test(dd(d1)), 'daily 생년월일 미노출');
+  eq(dd(d2), dd(d1), 'daily 다크 데이터 동일');
+  eq(dd(SH.models.daily({ me, friend: fr, result: r, dateStr: D, theme: 'light' })), dd(d1), 'daily 결정론');
+  const d25 = SH.models.daily({ me, friend: fr, result: S.pairCompatibility(me, fr, '2026-12-25'), dateStr: '2026-12-25', theme: 'light' });
+  eq(d25.dateDot, '2026.12.25 금', 'daily 다른 날짜 표기');
+  ok(dd(d25) !== dd(d1), 'daily 날짜별 변화');
+  const bareD = SH.models.daily({ me, friend: bare, result: S.pairCompatibility(me, bare, D), dateStr: D, theme: 'light' });
+  ok(bareD.best.why && bareD.warn.why && bareD.energy.every(e => e.value >= 30 && e.value <= 97), 'daily 정보 없는 친구');
+  ok(!/NaN|undefined/.test(dd(bareD)), 'daily 정보 없는 친구 NaN 없음');
+  // 60일 × 친구 전수: 밸런스 범위·문구 누락 없음
+  let dbad = 0, ddd = '2026-12-01';
+  for (let i = 0; i < 60; i++) {
+    for (const f of friends) {
+      const rr = S.pairCompatibility(me, f, ddd);
+      const mm = SH.models.daily({ me, friend: f, result: rr, dateStr: ddd, theme: 'light' });
+      if (/NaN|undefined/.test(dd(mm)) || !mm.best.tag || !mm.warn.why || mm.headline.hl !== rr.verdict || !mm.energy.every(e => e.value >= 30 && e.value <= 97)) dbad++;
+    }
+    ddd = S.addDays(ddd, 1);
+  }
+  eq(dbad, 0, 'daily 60일 전수 정상');
+}
+
+/* 8. MBTI 궁합 2인 카드 v13 (v10 디자인 통일) */
+{
+  const dp = S.dayPillar(D);
+  const info = M.breakdown('ENFP', 'INFJ', D, dp);
+  const m1 = SH.models.mbti({ me, myType: 'ENFP', targetType: 'INFJ', info, dateStr: D, theme: 'light' });
+  const m2 = SH.models.mbti({ me, myType: 'ENFP', targetType: 'INFJ', info, dateStr: D, theme: 'dark' });
+  const md = (x) => JSON.stringify({ title: x.title, badge: x.badge, dateDot: x.dateDot, score: x.score, verdict: x.verdict, headline: x.headline, best: x.best, warn: x.warn, energy: x.energy, tipLabel: x.tipLabel, tip: x.tip, footerQ: x.footerQ, hubKicker: x.hubKicker, hubCaption: x.hubCaption, members: x.members.map(m => ({ n: m.name, b: m.badge, meta: m.meta, e: m.elemIdx, c: m.ch, col: m.color })), filename: x.filename, shareText: x.shareText });
+  eq(m1.kind, 'mbti', 'mbti kind');
+  eq(m1.badge, 'MBTI 궁합', 'mbti 배지');
+  eq(m1.title, '지민 × INFJ', 'mbti 제목');
+  eq(m1.dateDot, '2026.12.24 목', 'mbti 날짜');
+  eq(m1.score, info.score, 'mbti 점수 = breakdown.score');
+  eq(m1.verdict, M.verdict(info.score), 'mbti verdict');
+  eq(m1.members.length, 2, 'mbti 멤버 2');
+  eq(m1.members[0].badge, '나', 'mbti 나 뱃지');
+  eq(m1.members[1].badge, '상대', 'mbti 상대 뱃지');
+  eq(m1.members[0].meta, 'ENFP · 목', 'mbti 나 meta');
+  eq(m1.members[1].name, 'INFJ', 'mbti 상대 이름 = 유형');
+  eq(m1.members[1].meta, '선의의 옹호자', 'mbti 상대 meta = 유형 별명');
+  ok(m1.members[1].ch && /^#[0-9A-F]{6}$/.test(m1.members[1].color), 'mbti 상대 캐릭터·색');
+  eq(m1.best.label, '잘 맞는 포인트', 'mbti best 라벨');
+  eq(m1.warn.label, '부딪힐 포인트', 'mbti warn 라벨');
+  eq(m1.best.score, info.score, 'mbti best 점수');
+  eq(m1.warn.score, null, 'mbti warn 점수 없음');
+  ok(m1.best.tag && m1.best.why && m1.warn.tag && m1.warn.why, 'mbti 포인트 채움');
+  eq(m1.headline.hl, M.verdict(info.score), 'mbti 헤드라인 강조 = verdict');
+  eq(m1.energy.map(e => e.label).join(','), '케미,대화,텐션,안정감', 'mbti 밸런스 4지표');
+  ok(m1.energy.every(e => e.value >= 30 && e.value <= 97), 'mbti 밸런스 범위');
+  ok(m1.tipLabel === '오늘의 팁' && m1.tip.indexOf('·') > 0, 'mbti 추천 스트립');
+  eq(m1.footerQ, '오늘 너랑 나 몇 점?', 'mbti 푸터 문구');
+  eq(m1.hubKicker, 'MBTI MATCH', 'mbti 허브 라벨');
+  eq(m1.hubCaption, '기본 ' + info.baseScore + ' · 오늘 ' + (info.delta > 0 ? '+' : '') + info.delta, 'mbti 허브 캡션');
+  eq(m1.filename, 'usverse-story-mbti-ENFP-INFJ-2026-12-24.png', 'mbti 파일명');
+  eq(m1.shareText, '오늘 너랑 나 몇 점?', 'mbti 공유 문구');
+  ok(!/NaN|undefined/.test(md(m1)), 'mbti NaN/undefined 없음');
+  ok(!/1999-11-28|1995-01-14/.test(md(m1)), 'mbti 생년월일 미노출');
+  eq(md(m2), md(m1), 'mbti 다크 데이터 동일');
+  eq(md(SH.models.mbti({ me, myType: 'ENFP', targetType: 'INFJ', info, dateStr: D, theme: 'light' })), md(m1), 'mbti 결정론');
+  // 음수 보정일(2026-12-23 신미일 금·토 → ENFP×INTJ 85 -3 = 82)
+  const d23 = '2026-12-23';
+  const i23 = M.breakdown('ENFP', 'INTJ', d23, S.dayPillar(d23));
+  const m23 = SH.models.mbti({ me, myType: 'ENFP', targetType: 'INTJ', info: i23, dateStr: d23, theme: 'light' });
+  eq(i23.delta, -3, '2026-12-23 ENFP×INTJ 보정 -3');
+  eq(m23.score, 82, 'mbti 2026-12-23 점수 82');
+  eq(m23.hubCaption, '기본 85 · 오늘 -3', 'mbti 음수 보정 캡션');
+  eq(m23.verdict, M.verdict(82), 'mbti 2026-12-23 verdict');
+  // 16유형 × 14일 전수
+  let mbad = 0;
+  for (let i = 0; i < 14; i++) {
+    const dt = S.addDays('2026-12-18', i);
+    const dpp = S.dayPillar(dt);
+    for (const t of M.TYPES) {
+      const ii = M.breakdown('ENFP', t, dt, dpp);
+      const mm = SH.models.mbti({ me, myType: 'ENFP', targetType: t, info: ii, dateStr: dt, theme: 'light' });
+      if (/NaN|undefined/.test(md(mm)) || !mm.best.tag || !mm.warn.why || mm.score !== ii.score || mm.headline.hl !== M.verdict(ii.score) || !mm.energy.every(e => e.value >= 30 && e.value <= 97)) mbad++;
+    }
+  }
+  eq(mbad, 0, 'mbti 16유형×14일 전수 정상');
+  // 같은 유형
+  const same = SH.models.mbti({ me, myType: 'ENFP', targetType: 'ENFP', info: M.breakdown('ENFP', 'ENFP', D, dp), dateStr: D, theme: 'light' });
+  ok(same.best.tag === '같은 유형' || same.best.why.indexOf('같은 유형') >= 0, 'mbti 같은 유형 포인트');
+  ok(!/NaN|undefined/.test(md(same)), 'mbti 같은 유형 NaN 없음');
+}
+
 console.log('결과: pass ' + pass + ' / fail ' + fail);
 if (fail) process.exit(1);

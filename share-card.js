@@ -15,26 +15,6 @@
   var TYPE_CHARS = CHARS;
   var TYPE_COLORS = ['#FFF3DC', '#FFD3BF', '#C7E5FF', '#DDD0FF', '#D3F5DC', '#FFB7C5', '#BEEFF2', '#FBE87E', '#CBE0C9', '#B9CEFF', '#F4B8C4', '#FFC299', '#FFEFA3', '#C8C2FA', '#E0F4B8', '#DEDBD4'];
 
-  var THEMES = {
-    light: {
-      dark: false,
-      bg: '#FFFDF9', bgSoft: '#FAF6F0', surface: '#FFFFFF',
-      ink: '#2A2724', inkSoft: '#5E574F', muted: '#9C958C',
-      line: '#E8E1D7', accent: '#3E6BE8', accentSoft: '#E4EBFF',
-      peach: '#FBE5DC', good: '#4FA978',
-      charOutline: '#222222', charMouth: '#FFFFFF', charEye: '#222222'
-    },
-    dark: {
-      dark: true,
-      bg: '#1B1B20', bgSoft: '#17171B', surface: '#25252D',
-      ink: '#F2EFEA', inkSoft: '#CFC9C1', muted: '#96908A',
-      line: '#363640', accent: '#8AA4FF', accentSoft: '#2B3557',
-      peach: '#3A3538', good: '#7ACB9B',
-      charOutline: '#F2EFEA', charMouth: '#FFFFFF', charEye: '#222222'
-    }
-  };
-
-  function themeOf(v) { return v === 'dark' ? THEMES.dark : THEMES.light; }
   function normalizeHex(v) { return /^#[0-9a-fA-F]{6}$/.test(String(v || '')) ? String(v).toUpperCase() : '#D3F5DC'; }
   function hexToRgba(hex, a) {
     var h = normalizeHex(hex).slice(1);
@@ -63,163 +43,6 @@
     ctx.closePath();
   }
 
-  function drawSpacedText(ctx, text, cx, y, spacing) {
-    var chars = String(text || '').split('');
-    var widths = chars.map(function (c) { return ctx.measureText(c).width; });
-    var total = widths.reduce(function (a, b) { return a + b; }, 0) + spacing * Math.max(0, chars.length - 1);
-    var x = cx - total / 2;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
-    for (var i = 0; i < chars.length; i++) {
-      ctx.fillText(chars[i], x, y);
-      x += widths[i] + spacing;
-    }
-  }
-
-  function fitFont(ctx, text, maxW, startFs, minFs, weight, family) {
-    var fs = startFs;
-    while (fs > minFs) {
-      ctx.font = weight + ' ' + fs + 'px ' + family;
-      if (ctx.measureText(text).width <= maxW) break;
-      fs -= 2;
-    }
-    ctx.font = weight + ' ' + fs + 'px ' + family;
-    return fs;
-  }
-
-  function drawSparkle(ctx, x, y, r, color) {
-    ctx.save();
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.quadraticCurveTo(x + r * 0.18, y - r * 0.18, x + r, y);
-    ctx.quadraticCurveTo(x + r * 0.18, y + r * 0.18, x, y + r);
-    ctx.quadraticCurveTo(x - r * 0.18, y + r * 0.18, x - r, y);
-    ctx.quadraticCurveTo(x - r * 0.18, y - r * 0.18, x, y - r);
-    ctx.closePath();
-    ctx.fill();
-    ctx.restore();
-  }
-
-  function drawBackdrop(ctx, th) {
-    ctx.fillStyle = th.bg;
-    ctx.fillRect(0, 0, W, H);
-
-    var g1 = ctx.createRadialGradient(900, 310, 0, 900, 310, 760);
-    g1.addColorStop(0, hexToRgba(th.accent, th.dark ? 0.13 : 0.075));
-    g1.addColorStop(1, hexToRgba(th.accent, 0));
-    ctx.fillStyle = g1;
-    ctx.fillRect(0, 0, W, H);
-
-    var g2 = ctx.createRadialGradient(150, 1600, 0, 150, 1600, 620);
-    g2.addColorStop(0, hexToRgba(th.peach, th.dark ? 0.32 : 0.50));
-    g2.addColorStop(1, hexToRgba(th.peach, 0));
-    ctx.fillStyle = g2;
-    ctx.fillRect(0, 0, W, H);
-
-    drawSparkle(ctx, 118, 118, 13, hexToRgba(th.accent, 0.55));
-    drawSparkle(ctx, 958, 212, 9, hexToRgba(th.ink, 0.22));
-    drawSparkle(ctx, 128, 884, 8, hexToRgba(th.ink, 0.18));
-    drawSparkle(ctx, 958, 1518, 11, hexToRgba(th.accent, 0.38));
-  }
-
-  function dateLabelOf(dateStr) {
-    var S = root.USVERSE_SAJU;
-    if (S && typeof S.dateLabel === 'function') {
-      var s = S.dateLabel(dateStr);
-      if (s) return s;
-    }
-    var m = /^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(String(dateStr || ''));
-    return m ? (+m[2]) + '월 ' + (+m[3]) + '일' : '';
-  }
-
-  function drawHeader(ctx, model, th) {
-    ctx.fillStyle = th.ink;
-    ctx.font = '400 68px ' + FONT_DISPLAY;
-    drawSpacedText(ctx, 'usverse', W / 2, 146, 11);
-
-    ctx.fillStyle = th.muted;
-    ctx.font = '500 30px ' + FONT_BODY;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(dateLabelOf(model.dateStr), W / 2, 210);
-
-    var label = String(model.label || '오늘의 궁합');
-    ctx.font = '600 28px ' + FONT_BODY;
-    var tw = ctx.measureText(label).width;
-    var dot = 9, gap = 12;
-    var pillW = tw + dot + gap + 76;
-    var pillH = 60, pillY = 240;
-    roundRect(ctx, W / 2 - pillW / 2, pillY, pillW, pillH, 30);
-    ctx.fillStyle = th.accentSoft;
-    ctx.fill();
-    ctx.strokeStyle = hexToRgba(th.accent, th.dark ? 0.30 : 0.18);
-    ctx.lineWidth = 1.5;
-    ctx.stroke();
-
-    var contentW = dot + gap + tw;
-    var startX = W / 2 - contentW / 2;
-    ctx.fillStyle = th.accent;
-    ctx.beginPath();
-    ctx.arc(startX + dot / 2, pillY + pillH / 2, dot / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, startX + dot + gap, pillY + pillH / 2 + 1);
-  }
-
-  function drawOrbit(ctx, cx, cy, rx, ry, th) {
-    var rot = -0.065;
-    ctx.save();
-    ctx.lineCap = 'round';
-
-    ctx.strokeStyle = hexToRgba(th.ink, th.dark ? 0.23 : 0.14);
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, rot, 0, Math.PI * 2);
-    ctx.stroke();
-
-    ctx.setLineDash([4, 19]);
-    ctx.strokeStyle = hexToRgba(th.ink, th.dark ? 0.20 : 0.12);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx * 0.84, ry * 0.84, rot, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    var a0 = Math.PI * 0.86, a1 = Math.PI * 1.48;
-    ctx.strokeStyle = hexToRgba(th.accent, th.dark ? 0.90 : 0.76);
-    ctx.lineWidth = 6;
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, rx, ry, rot, a0, a1);
-    ctx.stroke();
-
-    var cosR = Math.cos(rot), sinR = Math.sin(rot);
-    var ex = Math.cos(a1) * rx, ey = Math.sin(a1) * ry;
-    var px = cx + ex * cosR - ey * sinR;
-    var py = cy + ex * sinR + ey * cosR;
-    ctx.fillStyle = th.accent;
-    ctx.beginPath();
-    ctx.arc(px, py, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = th.bg;
-    ctx.beginPath();
-    ctx.arc(px, py, 3.2, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.restore();
-  }
-
-  function drawHalo(ctx, cx, cy, r, color, th) {
-    var g = ctx.createRadialGradient(cx, cy, r * 0.05, cx, cy, r);
-    g.addColorStop(0, hexToRgba(color, th.dark ? 0.27 : 0.36));
-    g.addColorStop(0.62, hexToRgba(color, th.dark ? 0.10 : 0.13));
-    g.addColorStop(1, hexToRgba(color, 0));
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   function drawCharacter(ctx, person, cx, cy, size, th) {
     var V = root.USVERSE_VECTORS || {};
     var ch = String((person && person.ch) || DEFAULT_CH).toUpperCase();
@@ -240,41 +63,6 @@
     if (outline) { ctx.fillStyle = th.charOutline; ctx.fill(new Path2D(outline), 'evenodd'); }
     if (face) { ctx.fillStyle = th.charEye; ctx.fill(new Path2D(face), 'evenodd'); }
     ctx.restore();
-  }
-
-  function drawPersonLabel(ctx, cx, baseY, person, maxW, nameFs, subFs, th) {
-    var name = String(person.name || '');
-    fitFont(ctx, name, maxW, nameFs, 20, '600', FONT_BODY);
-    ctx.fillStyle = th.ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(name, cx, baseY);
-    if (person.sub) {
-      fitFont(ctx, person.sub, maxW, subFs, 17, '500', FONT_BODY);
-      ctx.fillStyle = person.role === 'me' ? th.accent : th.muted;
-      ctx.fillText(person.sub, cx, baseY + Math.round(subFs * 1.42));
-    }
-  }
-
-  function drawPairHero(ctx, model, th) {
-    var me = model.people[0], other = model.people[1];
-    var cy = 637, size = 400, leftX = 310, rightX = 770;
-    drawOrbit(ctx, 540, 634, 462, 262, th);
-    drawHalo(ctx, leftX, cy, 286, me.color, th);
-    drawHalo(ctx, rightX, cy, 286, other.color, th);
-    drawCharacter(ctx, me, leftX, cy + 4, size, th);
-    drawCharacter(ctx, other, rightX, cy + 4, size, th);
-
-    ctx.fillStyle = th.muted;
-    ctx.font = '400 46px ' + FONT_DISPLAY;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.globalAlpha = 0.78;
-    ctx.fillText('×', 540, cy + 12);
-    ctx.globalAlpha = 1;
-
-    drawPersonLabel(ctx, leftX, 907, me, 400, 42, 28, th);
-    drawPersonLabel(ctx, rightX, 907, other, 400, 42, 28, th);
   }
 
   /* ═══════════════════════════════════════════════════════════════════════
@@ -512,6 +300,19 @@
     } catch (e) { /* ignore */ }
     return -1;
   }
+  function dayBranchOf(m, S) {
+    if (!S || !m) return -1;
+    try {
+      if (m.birthDate && typeof S.pillarsFromBirth === 'function') {
+        var b = S.pillarsFromBirth(m.birthDate, m.birthTime || '');
+        if (b && b.day) return b.day.branch;
+      }
+      if (typeof m.pillar === 'number' && typeof S.pillarFromIndex === 'function') {
+        return S.pillarFromIndex(m.pillar).branch;
+      }
+    } catch (e) { /* ignore */ }
+    return -1;
+  }
   function memberCardInfo(m, i, S, M) {
     var elIdx = elemOfPerson(m, S);
     var elName = (elIdx >= 0 && S && S.ELEM_NAMES) ? S.ELEM_NAMES[elIdx] : '';
@@ -527,6 +328,7 @@
       ch: (m && m.ch) || DEFAULT_CH,
       color: normalizeHex(m && m.color),
       mbti: mb, elemIdx: elIdx, elemName: elName, meta: meta,
+      branch: dayBranchOf(m, S),
       isMe: i === 0
     };
   }
@@ -1068,9 +870,17 @@
     ctx.beginPath(); ctx.arc(cx, cy, 101, 0, Math.PI * 2); ctx.stroke();
     ctx.restore();
     fb(ctx, 700, 13.5); ctx.fillStyle = th.accent;
-    spacedAt(ctx, 'CHEMISTRY', cx, cy - 68.25, 13.5 * 0.30, 'center', 'middle');
+    spacedAt(ctx, g.hubKicker || 'CHEMISTRY', cx, cy - 68.25, 13.5 * 0.30, 'center', 'middle');
     fb(ctx, 800, 112); ctx.fillStyle = th.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(String(g.score), cx - 2, cy - 3.75);
+    if (g.hubCaption) {
+      var capFs = 19;
+      fb(ctx, 600, capFs);
+      while (capFs > 14 && ctx.measureText(g.hubCaption).width > 178) { capFs -= 1; fb(ctx, 600, capFs); }
+      ctx.fillStyle = th.ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(g.hubCaption, cx, cy + 65.5);
+      return;
+    }
     var s1 = '100', s2 = '점 만점';
     fb(ctx, 700, 19); var w1 = ctx.measureText(s1).width;
     fb(ctx, 600, 19); var w2 = ctx.measureText(s2).width;
@@ -1088,30 +898,34 @@
     var dyName = small ? 79.3 : 97.5;
     var dyMeta = small ? 106.4 : 128.9;
     drawAvatar(ctx, cx, cy, r, m, th);
-    // 이름 (+ 나 뱃지)
+    // 이름 (+ 뱃지: 그룹은 나만, 2인 카드는 나/상대)
     var maxNameW = 214;
     var fs = nameFs;
+    var badgeTxt = m.badge != null ? String(m.badge) : (m.isMe ? '나' : '');
     fb(ctx, 700, fs);
     var meW = 0;
-    if (m.isMe) { fb(ctx, 700, meFs); meW = 16 + ctx.measureText('나').width; }
-    var limit = maxNameW - (m.isMe ? meW + 6 : 0);
+    if (badgeTxt) { fb(ctx, 700, meFs); meW = 16 + ctx.measureText(badgeTxt).width; }
+    var limit = maxNameW - (badgeTxt ? meW + 6 : 0);
     fb(ctx, 700, fs);
     while (fs > 18 && ctx.measureText(m.name).width > limit) { fs -= 1; fb(ctx, 700, fs); }
     var nameW = ctx.measureText(m.name).width;
-    var gap = m.isMe ? 6 : 0;
+    var gap = badgeTxt ? 6 : 0;
     var total = nameW + gap + meW;
     var startX = cx - total / 2;
     var ny = cy + dyName;
     fb(ctx, 700, fs); ctx.fillStyle = th.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText(m.name, startX, ny + 1);
-    if (m.isMe) {
+    if (badgeTxt) {
       var bxx = startX + nameW + gap, byy = ny + 1 - meH / 2;
       roundRect(ctx, bxx, byy, meW, meH, meH / 2); ctx.fillStyle = th.accentSoft; ctx.fill();
       fb(ctx, 700, meFs); ctx.fillStyle = th.accent; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText('나', bxx + meW / 2, ny + 1.5);
+      ctx.fillText(badgeTxt, bxx + meW / 2, ny + 1.5);
     }
     // MBTI · 오행
-    fb(ctx, 600, metaFs);
+    var metaUse = metaFs;
+    var metaMax = 250;
+    fb(ctx, 600, metaUse);
+    while (metaUse > 13 && ctx.measureText(m.meta).width > metaMax) { metaUse -= 1; fb(ctx, 600, metaUse); }
     var tw = ctx.measureText(m.meta).width;
     var dotD = m.elemIdx >= 0 ? (small ? 8 : 9) : 0;
     var g2 = m.elemIdx >= 0 ? 6 : 0;
@@ -1370,9 +1184,10 @@
     ctx.beginPath(); ctx.arc(x + 24 + ir, cy, ir, 0, Math.PI * 2); ctx.fillStyle = th.accentSoft; ctx.fill();
     drawGlyph(ctx, 'spark', x + 24 + ir, cy, compact ? 17 : 19, th.accent);
     var lx = x + 24 + ir * 2 + 12;
+    var tipLabel = g.tipLabel || '추천 메뉴';
     fb(ctx, 700, compact ? 19 : 21); ctx.fillStyle = th.accent; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('추천 메뉴', lx, cy + 0.5);
-    var lw = ctx.measureText('추천 메뉴').width;
+    ctx.fillText(tipLabel, lx, cy + 0.5);
+    var lw = ctx.measureText(tipLabel).width;
     var barx = lx + lw + 12;
     ctx.fillStyle = th.lineStrong; ctx.fillRect(barx, cy - 9, 1.5, 18);
     var tx = barx + 1.5 + 12;
@@ -1384,7 +1199,7 @@
     ctx.fillText(g.tip, tx, cy + 0.5);
   }
 
-  function drawGroupFooterV10(ctx, th, top, compact) {
+  function drawGroupFooterV10(ctx, g, th, top, compact) {
     var y = top;
     ctx.strokeStyle = th.line; ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1395,7 +1210,7 @@
     var fqFs = compact ? 32 : 36;
     var fqCy = y + 22 + (compact ? 8 : 10) + fqFs * 1.2 / 2;
     fd(ctx, fqFs); ctx.fillStyle = th.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('오늘 우리 모임도 몇 점일까?', 540, fqCy);
+    ctx.fillText(g.footerQ || '오늘 우리 모임도 몇 점일까?', 540, fqCy);
     var urlFs = compact ? 24 : 26;
     var urlCy = fqCy + fqFs * 1.2 / 2 + (compact ? 4 : 6) + urlFs * 1.2 / 2;
     fb(ctx, 700, urlFs); ctx.fillStyle = th.accent;
@@ -1417,89 +1232,59 @@
     var tipTop = compact ? energyBottom + 12 : 1684;
     drawGroupTipV10(ctx, model, th, tipTop, compact);
     var footerTop = compact ? tipTop + 60 + 12 : 1764;
-    drawGroupFooterV10(ctx, th, footerTop, compact);
+    drawGroupFooterV10(ctx, model, th, footerTop, compact);
   }
 
-  function drawScore(ctx, model, th) {
-    var score = String(model.score);
-    var baseY = 1200;
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'alphabetic';
+  /* ═══════════════════════════════════════════════════════════════════════
+   * usverse v13 · 매일 궁합 / MBTI 궁합 2인 카드 (v10 모임 카드 디자인 통일)
+   *  - 배경·유리 카드·오르빗·점수 진행 링·Gowun Dodum 헤드라인·2칸 포인트 카드·
+   *    오늘 밸런스 4줄 바·추천 스트립·usverse.kr 푸터를 모임 카드와 같은 언어로 그린다.
+   *  - 모든 값은 실제 계산 결과(사주 궁합 result · MBTI breakdown · 오늘 일진)에서 나온다.
+   * ═══════════════════════════════════════════════════════════════════════ */
 
-    ctx.font = '400 250px ' + FONT_DISPLAY;
-    var sw = ctx.measureText(score).width;
-    ctx.font = '500 58px ' + FONT_DISPLAY;
-    var jw = ctx.measureText('점').width;
-    var gap = 12;
-    var total = sw + gap + jw;
-    var startX = W / 2 - total / 2;
-
-    ctx.font = '400 250px ' + FONT_DISPLAY;
-    ctx.fillStyle = th.ink;
-    ctx.fillText(score, startX, baseY);
-    ctx.font = '500 58px ' + FONT_DISPLAY;
-    ctx.fillStyle = th.muted;
-    ctx.fillText('점', startX + sw + gap, baseY - 10);
+  function drawPairBalanceV10(ctx, g, th) {
+    var top = 1246;
+    drawSecHeadV10(ctx, 60, top, '우리 둘의 오늘 밸런스', 'TODAY BALANCE', th);
+    var y0 = top + 40 + 22;
+    var rowH = 58, gap = 26, fs = 29, trH = 24, pctFs = 18;
+    for (var i = 0; i < g.energy.length; i++) {
+      var e = g.energy[i];
+      var cy = y0 + i * (rowH + gap) + rowH / 2;
+      fb(ctx, 600, fs); ctx.fillStyle = th.ink2; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillText(e.label, 60, cy + 0.5);
+      var tx = 190, tw = 750;
+      roundRect(ctx, tx, cy - trH / 2, tw, trH, trH / 2); ctx.fillStyle = th.track; ctx.fill();
+      var pct = Math.max(0, Math.min(100, e.value));
+      var fw = Math.max(trH, tw * pct / 100);
+      var gr = ctx.createLinearGradient(tx, 0, tx + tw, 0);
+      gr.addColorStop(0, th.accent); gr.addColorStop(1, th.accent2);
+      roundRect(ctx, tx, cy - trH / 2, fw, trH, trH / 2); ctx.fillStyle = gr; ctx.fill();
+      var vTxt = String(e.value);
+      fb(ctx, 600, pctFs); var pw = ctx.measureText('%').width;
+      fb(ctx, 700, fs); var vw = ctx.measureText(vTxt).width;
+      var rx = 1020;
+      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = th.ink; ctx.fillText(vTxt, rx - pw - 2 - vw, cy + 0.5);
+      fb(ctx, 600, pctFs); ctx.fillStyle = th.muted; ctx.fillText('%', rx - pw, cy + 2);
+    }
   }
 
-  function drawSummary(ctx, model, th) {
-    var title = String(model.title || '');
-    fitFont(ctx, title, 900, 70, 44, '400', FONT_DISPLAY);
-    ctx.fillStyle = th.ink;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText(title, W / 2, 1318);
-
-    ctx.strokeStyle = th.accent;
-    ctx.lineWidth = 4;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(512, 1354);
-    ctx.lineTo(568, 1354);
-    ctx.stroke();
-
-    var lines = (model.summary || []).slice(0, 3);
-    var y0 = 1420, lineH = 60, maxW = 880;
-    lines.forEach(function (line, i) {
-      var txt = String(line || '');
-      fitFont(ctx, txt, maxW, 36, 26, '500', FONT_BODY);
-      ctx.fillStyle = th.inkSoft;
-      ctx.fillText(txt, W / 2, y0 + i * lineH);
-    });
-  }
-
-  function drawFooter(ctx, th) {
-    var y = 1690;
-    ctx.strokeStyle = th.line;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(132, y);
-    ctx.lineTo(518, y);
-    ctx.moveTo(562, y);
-    ctx.lineTo(948, y);
-    ctx.stroke();
-    drawSparkle(ctx, 540, y, 11, th.accent);
-
-    ctx.fillStyle = th.ink;
-    ctx.font = '400 48px ' + FONT_DISPLAY;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'alphabetic';
-    ctx.fillText('오늘 너랑 나 몇 점?', W / 2, 1776);
-
-    ctx.fillStyle = th.inkSoft;
-    ctx.font = '500 30px ' + FONT_BODY;
-    drawSpacedText(ctx, 'usverse.kr', W / 2, 1840, 2.6);
+  function drawPairCardV10(ctx, model) {
+    var th = gTheme(model.theme);
+    drawGroupBackdropV10(ctx, th);
+    drawGroupTopbarV10(ctx, model, th);
+    drawGroupTitleV10(ctx, model, th);
+    drawGroupStageV10(ctx, model, th);
+    drawGroupHeadlineV10(ctx, model, th);
+    drawGroupHCardsV10(ctx, model, th);
+    drawPairBalanceV10(ctx, model, th);
+    drawGroupTipV10(ctx, model, th, 1656, false);
+    drawGroupFooterV10(ctx, model, th, 1764, false);
   }
 
   function drawCard(ctx, model) {
     if (model.kind === 'group') { drawGroupCardV10(ctx, model); return; }
-    var th = themeOf(model.theme);
-    drawBackdrop(ctx, th);
-    drawHeader(ctx, model, th);
-    drawPairHero(ctx, model, th);
-    drawScore(ctx, model, th);
-    drawSummary(ctx, model, th);
-    drawFooter(ctx, th);
+    drawPairCardV10(ctx, model);
   }
 
   function buildCanvas(model) {
@@ -1609,56 +1394,326 @@
   }
 
   /* ───────── 카드 모델 (화면 데이터 → 카드 데이터) ───────── */
+
+  /* ───────── v13 2인 카드 헬퍼 (매일 궁합 · MBTI 궁합) ───────── */
+  var DAILY_ACTION_PHRASE = {
+    '커피 한 잔': '커피 한 잔',
+    '함께 산책': '함께 산책 한 바퀴',
+    '먼저 인사': '먼저 인사 한마디',
+    '칭찬 한마디': '칭찬 한마디',
+    '짧은 만남': '짧은 만남',
+    '긴 대화 자제': '긴 대화는 잠깐',
+    '함께 식사': '함께 식사 한 끼',
+    '사진 한 장': '사진 한 장'
+  };
+  var DAILY_CAUTION_PHRASE = {
+    '발언 신중': '말은 한 박자 천천히',
+    '지출은 각자': '지출은 각자',
+    '고집 주의': '고집은 살짝 내려놓기',
+    '서운한 티 금지': '서운한 티는 금지',
+    '시간 엄수': '약속 시간은 꼭',
+    '과한 장난 금지': '과한 장난은 잠깐',
+    '결정 보류': '큰 결정은 내일로',
+    '한 박자 여유': '한 박자 여유'
+  };
+
+  function dailyHeadlineFor(verdict, score, seed) {
+    var s = Number(score) || 0;
+    var pool;
+    if (s >= 88) pool = ['오늘은 유난히 잘 통하는 ', '말만 걸어도 웃음 나는 ', '누가 봐도 잘 어울리는 '];
+    else if (s >= 78) pool = ['기분 좋게 시작하는 ', '대화가 술술 풀리는 ', '오늘 따라 더 가까운 '];
+    else if (s >= 66) pool = ['편안하게 이어지는 ', '적당히 맞춰가는 ', '탈 없이 어울리는 '];
+    else if (s >= 54) pool = ['가볍게 안부 나누기 좋은 ', '짧게 웃고 넘어가기 좋은 ', '서로 여유 있는 '];
+    else if (s >= 44) pool = ['한 박자 천천히 맞추는 ', '페이스를 조율하는 '];
+    else pool = ['오늘은 살짝 거리를 두는 ', '잠깐 숨을 고르는 '];
+    var pre = pool[hashStr(String(seed) + '|dhl') % pool.length];
+    return { pre: pre, hl: String(verdict || '오늘의 궁합') };
+  }
+
+  function mbtiHeadlineFor(verdict, score, seed) {
+    var s = Number(score) || 0;
+    var pool;
+    if (s >= 78) pool = ['말이 척척 통하는 ', '티키타카가 즐거운 ', '웃음이 끊이지 않는 '];
+    else if (s >= 70) pool = ['함께 있으면 편한 ', '생각 결이 닿는 ', '마음이 따뜻한 '];
+    else if (s >= 63) pool = ['편안하게 어울리는 ', '적당히 맞춰가는 ', '탈 없이 흐르는 '];
+    else if (s >= 55) pool = ['가볍게 안부 나누기 좋은 ', '한 잔 하기 좋은 '];
+    else if (s >= 48) pool = ['한 박자 천천히 맞추는 ', '속도를 조율하는 '];
+    else pool = ['서로 다른 결을 배우는 ', '천천히 알아가는 '];
+    var pre = pool[hashStr(String(seed) + '|mhl') % pool.length];
+    return { pre: pre, hl: String(verdict || 'MBTI 궁합') };
+  }
+
+  function dailyBestTag(r, seed) {
+    var syn = String((r && r.synergy) || '');
+    var s = Number(r && r.score) || 0;
+    var c = [];
+    if (syn.indexOf('상생') >= 0) c.push('상생 케미');
+    if (syn.indexOf('육합') >= 0) c.push('육합 찰떡');
+    if (syn.indexOf('삼합') >= 0) c.push('삼합 궁합');
+    if (syn.indexOf('같은 기운') >= 0) c.push('같은 기운');
+    if (syn.indexOf('잘 통함') >= 0) c.push('말맛 최고');
+    if (syn.indexOf('주고받는 기운') >= 0) c.push('주고받는 케미');
+    if (syn.indexOf('무난') >= 0 && !c.length) c.push('무난한 합', '편한 합');
+    if (s >= 88) c.push('환상 케미');
+    if (s >= 80) c.push('티키타카');
+    if (s >= 72) c.push('텐션 최고');
+    if (!c.length) c = s >= 70 ? ['편한 합', '말맛 최고', '잘 통하는'] : s >= 54 ? ['편한 합', '무난한 합', '잘 통하는'] : ['알아가는 중', '천천히'];
+    return hashPick(c, seed + '|dtag');
+  }
+
+  function dailyBestWhy(r) {
+    var dl = String((r && r.detailLine) || '').trim();
+    if (!dl) return '오늘의 기운을 함께 봤어요';
+    if (r.method === '사주 궁합') {
+      var parts = dl.split('/').map(function (x) { return String(x || '').trim(); });
+      var elPart = (parts[0] || '').replace(/^내\s+/, '').replace(/\s*·\s*상대\s*/, '·');
+      var txt = elPart;
+      if (parts[1]) txt += ' ' + parts[1];
+      if (parts[2]) txt += ' · ' + parts[2];
+      return txt;
+    }
+    return dl;
+  }
+
+  function dailyWarnWhy(r, seed) {
+    var syn = String((r && r.synergy) || '');
+    var s = Number(r && r.score) || 0;
+    var sp = [];
+    if (syn.indexOf('충') >= 0) sp.push('오늘 지지 충, 말이 엇갈릴 수 있어요');
+    if (syn.indexOf('형') >= 0 || syn.indexOf('해') >= 0) sp.push('오늘은 한 템포 쉬어가는 게 좋아요');
+    if (syn.indexOf('서로 누름') >= 0) sp.push('의견이 팽팽, 결정은 천천히 해요');
+    if (syn.indexOf('주고받는 기운') >= 0) sp.push('오늘은 지출을 각자 하는 게 좋아요');
+    if (syn.indexOf('차이 큼') >= 0) sp.push('성향 차이, 한 박자 여유를 둬요');
+    if (sp.length) return hashPick(sp, seed + '|dwarn');
+    var gen = s < 54
+      ? ['말투가 살짝 엇갈릴 수 있어요', '속도 차이, 한 박자 여유를 둬요', '서운한 티는 살짝 참아요']
+      : ['의견 차이, 결정은 천천히 해요', '한 박자 여유를 두면 좋아요', '과한 장난은 잠깐 쉬어가요', '약속 시간은 여유 있게 잡아요'];
+    return hashPick(gen, seed + '|dwarn');
+  }
+
+  function dailyTipLine(r) {
+    var a = String((r && r.action) || '');
+    var c = String((r && r.caution) || '');
+    var ap = DAILY_ACTION_PHRASE[a] || a;
+    var cp = DAILY_CAUTION_PHRASE[c] || c;
+    if (ap && cp) return ap + ' · ' + cp;
+    return ap || cp || '오늘의 기운에 맞춰 가볍게';
+  }
+
+  function mbtiBestTag(a, b, info, seed) {
+    var s = Number(info && info.score) || 0;
+    var c = [];
+    if (a === b) c.push('같은 유형');
+    if (a[1] === b[1]) c.push('대화 잘 통함');
+    if (a[0] !== b[0]) c.push('텐션 보완');
+    if (a[2] !== b[2]) c.push('판단 균형');
+    if (a[3] !== b[3]) c.push('템포 보완');
+    if (a[0] !== b[0] && a[1] === b[1] && a[3] !== b[3]) c.push('찰떡 케미');
+    if (s >= 78) c.push('환상 케미');
+    if (!c.length) c = s >= 63 ? ['편한 합', '잘 통하는'] : ['알아가는 중', '천천히'];
+    return hashPick(c, seed + '|mbesttag');
+  }
+
+  function mbtiBestWhy(a, b, info, seed) {
+    if (a === b) return a + ' 같은 유형, 편하게 통해요';
+    var w = [];
+    if (a[1] === b[1]) w.push({ k: 12, t: a[1] + '·' + b[1] + ' 같은 결, 대화가 잘 통해요' });
+    else w.push({ k: 3, t: a[1] + '↔' + b[1] + ' 다른 시선, 새로운 관점이에요' });
+    if (a[0] !== b[0]) w.push({ k: 6, t: a[0] + '↔' + b[0] + ' 보완, 텐션 균형이에요' });
+    if (a[2] !== b[2]) w.push({ k: 7, t: a[2] + '↔' + b[2] + ' 보완, 판단이 균형 잡혀요' });
+    if (a[3] !== b[3]) w.push({ k: 6, t: a[3] + '↔' + b[3] + ' 보완, 템포가 맞아요' });
+    w.sort(function (x, y) { return y.k - x.k; });
+    return w[0].t;
+  }
+
+  function mbtiWarnTag(a, b, info, seed) {
+    var c = [];
+    if (info && Number(info.delta) < 0 && info.reason) {
+      var rp = String(info.reason).split('·');
+      if (rp[1] && rp[1].trim()) c.push(rp[1].trim());
+    }
+    if (a[0] === b[0]) c.push(a[0] === 'E' ? '텐션 과열' : '조용한 시간 필요');
+    if (a[1] !== b[1]) c.push('생각 결 차이');
+    if (a[2] === b[2]) c.push(a[2] === 'T' ? '팩폭 주의' : '감정 과잉');
+    else c.push('표현 방식 차이');
+    if (a[3] !== b[3]) c.push('템포 차이');
+    if (!c.length) c = ['취향 차이', '한 박자 여유'];
+    return hashPick(c, seed + '|mwarn');
+  }
+
+  function mbtiWarnWhy(a, b, info, seed) {
+    var out = [];
+    if (info && Number(info.delta) < 0 && info.reason) {
+      var rp = String(info.reason).split('·');
+      out.push('오늘은 ' + (rp[0] || '').trim() + ' · ' + (rp[1] || '').trim());
+    }
+    if (a[0] === b[0]) out.push(a[0] === 'E' ? '둘 다 E, 말이 길어질 수 있어요' : '둘 다 I, 먼저 말 걸기가 어려워요');
+    if (a[1] !== b[1]) out.push(a[1] + '↔' + b[1] + ' 생각 결 차이, 설명은 천천히');
+    if (a[2] === b[2]) out.push(a[2] === 'T' ? '둘 다 T, 팩폭은 살짝 참아요' : '둘 다 F, 감정이 앞서기 쉬워요');
+    if (a[3] !== b[3]) out.push(a[3] + '↔' + b[3] + ' 템포 차이, 한 박자 여유');
+    if (a[2] !== b[2]) out.push(a[2] + '↔' + b[2] + ' 표현 방식 차이, 한 박자 여유');
+    if (!out.length) out.push('취향 차이, 한 박자 여유를 둬요');
+    return hashPick(out, seed + '|mwarnwhy');
+  }
+
+  function pairOrbitPoints(angles) {
+    return angles.map(function (a) {
+      var rad = a * Math.PI / 180;
+      return { x: 540 + 379 * Math.cos(rad), y: 580 + 263 * Math.sin(rad), angle: a };
+    });
+  }
+
+  /* 우리 둘의 오늘 밸런스 — 두 사람의 일주(오행)·지지·MBTI·오늘 일진에서 결정론적으로 계산 */
+  function pairBalance(members, score, dateStr, S, kind) {
+    var dp = null;
+    try { if (S && typeof S.dayPillar === 'function') dp = S.dayPillar(dateStr); } catch (e) { dp = null; }
+    var dayStem = dp && typeof dp.stemEl === 'number' ? dp.stemEl : 2;
+    var dayBranch = dp && typeof dp.branchEl === 'number' ? dp.branchEl : 2;
+    var a = members[0] || {}, b = members[1] || members[0] || {};
+    var ma = String(a.mbti || ''), mb = String(b.mbti || '');
+    var valid = /^[EI][SN][TF][JP]$/.test(ma) && /^[EI][SN][TF][JP]$/.test(mb);
+    var cE = 0, cI = 0, cN = 0, cS = 0, cT = 0, cF = 0, cJ = 0, cP = 0;
+    if (valid) {
+      var ts = [ma, mb];
+      for (var ti = 0; ti < 2; ti++) {
+        var t = ts[ti];
+        if (t.charAt(0) === 'E') cE++; else cI++;
+        if (t.charAt(1) === 'N') cN++; else cS++;
+        if (t.charAt(2) === 'T') cT++; else cF++;
+        if (t.charAt(3) === 'J') cJ++; else cP++;
+      }
+    }
+    var el = [0, 0, 0, 0, 0];
+    if (a.elemIdx >= 0) el[a.elemIdx]++;
+    if (b.elemIdx >= 0) el[b.elemIdx]++;
+    var brDelta = 0;
+    if (a.branch >= 0 && b.branch >= 0 && S && typeof S.branchRelation === 'function') {
+      try { brDelta = S.branchRelation(a.branch, b.branch).delta || 0; } catch (e2) { brDelta = 0; }
+    }
+    var seed = dateStr + '|balance|' + kind + '|' + (a.name || '') + '|' + (b.name || '') + '|' + score;
+    function j(k) { return ((S && typeof S.rand01 === 'function') ? S.rand01(seed + '|' + k) : 0.5) - 0.5; }
+    function cp(v) { return Math.max(30, Math.min(97, Math.round(v))); }
+    var s = Number(score) || 60;
+    var delta = (s - 66) * 0.30;
+    var nSame = valid ? (ma.charAt(1) === mb.charAt(1) ? 1 : 0) : 0;
+    var eDiff = valid ? (ma.charAt(0) !== mb.charAt(0) ? 1 : 0) : 0;
+    var mbBase = valid ? 0 : 6; // MBTI 정보가 없으면 중립 보정
+    var chem = s + j('chem') * 8;
+    var talk = 40 + mbBase + nSame * 22 + cF * 4 + eDiff * 5 +
+      el[4] * 3 + el[0] * 2 + (dayStem === 4 ? 4 : 0) + (dayStem === 0 ? 3 : 0) + (dayBranch === 4 ? 2 : 0) +
+      delta + j('talk') * 10;
+    var tension = 40 + mbBase + cE * 10 + cN * 4 + cP * 4 + el[1] * 4 + (dayStem === 1 ? 6 : 0) + (dayBranch === 1 ? 3 : 0) +
+      delta * 0.8 + j('tension') * 10;
+    var calm = 48 + mbBase + cJ * 8 + cS * 5 + el[2] * 5 + el[3] * 3 + (dayStem === 2 ? 5 : 0) + (dayBranch === 2 ? 3 : 0) +
+      brDelta * 1.0 + delta * 0.7 + j('calm') * 10;
+    return [
+      { key: 'chem', label: '케미', value: cp(chem) },
+      { key: 'talk', label: '대화', value: cp(talk) },
+      { key: 'tension', label: '텐션', value: cp(tension) },
+      { key: 'calm', label: '안정감', value: cp(calm) }
+    ];
+  }
+
   function dailyModel(o) {
+    var S = root.USVERSE_SAJU || null;
+    var M = root.USVERSE_MBTI || null;
     var r = o.result || {};
+    var dateStr = o.dateStr || r.dateStr || '';
+    var meInfo = memberCardInfo(o.me || {}, 0, S, M);
+    var otherInfo = memberCardInfo(o.friend || {}, 1, S, M);
+    meInfo.isMe = true; meInfo.badge = '나';
+    otherInfo.isMe = false; otherInfo.badge = '상대';
+    var members = [meInfo, otherInfo];
+    var score = Number(r.score) || 0;
+    var verdict = String(r.verdict || '');
+    var seed = dateStr + '|daily|' + meInfo.name + '|' + otherInfo.name + '|' + score;
+    var angles = [210, 330];
     return {
-      kind: 'daily',
-      theme: o.theme,
-      dateStr: o.dateStr,
-      label: '매일 궁합',
-      people: [
-        { role: 'me', name: o.me.name, ch: o.me.ch, color: o.me.color, sub: '나' },
-        { role: 'other', name: o.friend.name, ch: o.friend.ch, color: o.friend.color, sub: '상대' }
-      ],
-      score: r.score,
-      title: r.verdict,
-      summary: [
-        r.synergy,
-        r.detailLine,
-        '추천 ' + r.action + ' · 조심 ' + r.caution
-      ],
-      filename: 'usverse-story-daily-' + o.dateStr + '.png'
+      kind: 'daily', theme: o.theme, dateStr: dateStr,
+      dateDot: dotDateLabel(dateStr, S),
+      badge: '오늘의 매일 궁합',
+      title: meInfo.name + ' × ' + otherInfo.name,
+      score: score, verdict: verdict, n: 2,
+      members: members,
+      best: {
+        kind: 'best', icon: 'heart', label: '오늘의 케미 포인트', a: 0, b: 1,
+        score: score,
+        tag: dailyBestTag(r, seed),
+        why: dailyBestWhy(r)
+      },
+      warn: {
+        kind: 'warn', icon: 'bolt', label: '조심할 포인트', a: 0, b: 1,
+        score: null,
+        tag: String(r.caution || '한 박자 여유'),
+        why: dailyWarnWhy(r, seed)
+      },
+      headline: dailyHeadlineFor(verdict, score, seed),
+      energy: pairBalance(members, score, dateStr, S, 'daily'),
+      tipLabel: '오늘의 추천',
+      tip: dailyTipLine(r),
+      footerQ: '오늘 너랑 나 몇 점?',
+      hubKicker: 'CHEMISTRY',
+      _angles: angles, _points: pairOrbitPoints(angles),
+      filename: 'usverse-story-daily-' + dateStr + '.png',
+      shareText: '오늘 너랑 나 몇 점?'
     };
   }
 
   function mbtiModel(o) {
-    var M = root.USVERSE_MBTI;
-    var myType = o.myType;
-    var target = o.targetType;
+    var S = root.USVERSE_SAJU || null;
+    var M = root.USVERSE_MBTI || null;
+    var myType = String(o.myType || '');
+    var target = String(o.targetType || '');
     var info = o.info || {};
-    var d = info.delta || 0;
-    var deltaTxt = (d > 0 ? '+' : '') + d;
+    var dateStr = o.dateStr || '';
+    var meInfo = memberCardInfo(o.me || {}, 0, S, M);
+    if (myType) meInfo.mbti = myType;
+    meInfo.meta = myType + (meInfo.elemName ? ' · ' + meInfo.elemName : '');
+    meInfo.isMe = true; meInfo.badge = '나';
     var targetName = (M && M.NAMES && M.NAMES[target]) || '상대 유형';
+    var otherInfo = {
+      raw: null, name: target || '상대 유형', ch: typeChar(target), color: typeColor(target),
+      mbti: target, elemIdx: -1, elemName: '', branch: -1, meta: targetName,
+      isMe: false, badge: '상대'
+    };
+    var members = [meInfo, otherInfo];
+    var score = Number(info.score) || 0;
+    var verdict = (M && M.verdict) ? M.verdict(score) : '';
+    var d = Number(info.delta) || 0;
+    var deltaTxt = (d > 0 ? '+' : '') + d;
+    var seed = dateStr + '|mbti|' + myType + '|' + target + '|' + score;
+    var angles = [210, 330];
     var line = (M && M.line) ? M.line(myType, target) : '';
-    var tip = (M && M.dailyTip) ? M.dailyTip(myType, target, o.dateStr) : '';
-    var title = (M && M.verdict) ? M.verdict(info.score) : '';
+    var tip = (M && M.dailyTip) ? M.dailyTip(myType, target, dateStr) : '';
     return {
-      kind: 'mbti',
-      theme: o.theme,
-      dateStr: o.dateStr,
-      label: 'MBTI 궁합',
-      people: [
-        { role: 'me', name: o.me.name, ch: o.me.ch, color: o.me.color, sub: myType },
-        { role: 'other', name: target, ch: typeChar(target), color: typeColor(target), sub: targetName }
-      ],
-      score: info.score,
-      title: title,
-      summary: [
-        info.reason,
-        line + ' · ' + tip,
-        '기본 궁합 ' + info.baseScore + ' · 오늘 보정 ' + deltaTxt
-      ],
-      filename: 'usverse-story-mbti-' + myType + '-' + target + '-' + o.dateStr + '.png'
+      kind: 'mbti', theme: o.theme, dateStr: dateStr,
+      dateDot: dotDateLabel(dateStr, S),
+      badge: 'MBTI 궁합',
+      title: meInfo.name + ' × ' + target,
+      score: score, verdict: verdict, n: 2,
+      members: members,
+      best: {
+        kind: 'best', icon: 'heart', label: '잘 맞는 포인트', a: 0, b: 1,
+        score: score,
+        tag: mbtiBestTag(myType, target, info, seed),
+        why: mbtiBestWhy(myType, target, info, seed)
+      },
+      warn: {
+        kind: 'warn', icon: 'bolt', label: '부딪힐 포인트', a: 0, b: 1,
+        score: null,
+        tag: mbtiWarnTag(myType, target, info, seed),
+        why: mbtiWarnWhy(myType, target, info, seed)
+      },
+      headline: mbtiHeadlineFor(verdict, score, seed),
+      energy: pairBalance(members, score, dateStr, S, 'mbti'),
+      tipLabel: '오늘의 팁',
+      tip: (line && tip) ? (line + ' · ' + tip) : (tip || line || '가볍게 안부 나누기'),
+      footerQ: '오늘 너랑 나 몇 점?',
+      hubKicker: 'MBTI MATCH',
+      hubCaption: '기본 ' + (Number(info.baseScore) || 0) + ' · 오늘 ' + deltaTxt,
+      _angles: angles, _points: pairOrbitPoints(angles),
+      filename: 'usverse-story-mbti-' + myType + '-' + target + '-' + dateStr + '.png',
+      shareText: '오늘 너랑 나 몇 점?'
     };
   }
 
