@@ -776,10 +776,14 @@
   }
 
   function storyCardBtnHTML(kind, attr) {
-    return '<button class="story-card-btn" data-action="share-card" data-kind="' + kind + '" ' + attr + '>' +
-      '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-      '<rect x="4" y="3.3" width="16" height="17.4" rx="4.2"/><path d="M12 7.4v7M9.1 11.6l2.9 3 2.9-3M8.3 17.2h7.4"/></svg>' +
-      '<span>스토리 카드 저장</span></button>';
+    var saveIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="M12 4.2v10.2M8.2 10.8 12 14.6l3.8-3.8M5 19.6h14"/></svg>';
+    var shareIcon = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<circle cx="18" cy="5.2" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="18.8" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>';
+    return '<div class="story-card-actions">' +
+      '<button class="story-card-btn is-primary" data-action="save-card" data-kind="' + kind + '" ' + attr + '>' + saveIcon + '<span>저장</span></button>' +
+      '<button class="story-card-btn is-ghost" data-action="share-card" data-kind="' + kind + '" ' + attr + '>' + shareIcon + '<span>공유</span></button>' +
+      '</div>';
   }
 
   function compatDetailHTML(r, friend) {
@@ -1852,6 +1856,7 @@
         }
         break;
       }
+      case 'save-card': saveStoryCard(el); break;
       case 'share-card': shareStoryCard(el); break;
       case 'group-view': {
         var picked = state.friends.filter(function (x) { return ui.selected.indexOf(x.id) !== -1; });
@@ -2019,10 +2024,17 @@
     }
   }
 
-  function shareStoryCard(el) {
+  function shareCardLink() {
+    var me = state.me || {};
+    if (me.friendCode && /^USV-[0-9]{4}$/.test(String(me.friendCode))) {
+      return appBaseUrl() + '?c=' + encodeURIComponent(me.friendCode);
+    }
+    return appBaseUrl();
+  }
+
+  function storyCardModel(el) {
     var SH = window.USVERSE_SHARE;
-    if (!SH || !SH.share) { toast('스토리 카드를 만들 수 없어요'); return; }
-    if (!el || el.disabled) return;
+    if (!SH || !SH.models) return null;
     var kind = el.dataset.kind;
     var t = todayStr();
     var theme = (state.settings && state.settings.theme) || 'light';
@@ -2042,17 +2054,38 @@
       var picked = state.friends.filter(function (x) { return ids.indexOf(x.id) !== -1; });
       if (picked.length >= 2) model = SH.models.group({ me: state.me, friends: picked, group: S.groupChemistry(state.me, picked, t), dateStr: t, theme: theme });
     }
+    if (model) {
+      /* 공유 문구 안에 링크를 직접 넣는다 — 안드로이드 X·카톡·스레드는 files 와 함께면 url 필드를 무시한다 */
+      var link = shareCardLink();
+      model.shareUrl = link;
+      model.shareText = (model.shareText || '오늘 너랑 나 몇 점?') + '\n' + link;
+    }
+    return model;
+  }
+
+  function runStoryCard(el, action) {
+    var SH = window.USVERSE_SHARE;
+    if (!SH || !SH[action]) { toast('스토리 카드를 만들 수 없어요'); return; }
+    if (!el || el.disabled) return;
+    var model = storyCardModel(el);
     if (!model) { toast('결과를 찾지 못했어요'); return; }
     el.disabled = true;
-    SH.share(model).then(function (mode) {
-      if (mode === 'download') toast('스토리 카드 PNG를 저장했어요');
-      /* share: 공유 창에서 처리 · cancelled: 조용히 무시 */
+    SH[action](model).then(function (mode) {
+      if (action === 'save') {
+        if (mode === 'saved') toast('카드를 저장했어요 (다운로드·갤러리에서 확인)');
+      } else {
+        if (mode === 'download') toast('공유를 지원하지 않아 다운로드로 저장했어요');
+        /* share: 공유 창에서 처리 · cancelled: 조용히 무시 */
+      }
     }, function () {
       toast('스토리 카드를 만들지 못했어요');
     }).then(function () {
       el.disabled = false;
     });
   }
+
+  function saveStoryCard(el) { runStoryCard(el, 'save'); }
+  function shareStoryCard(el) { runStoryCard(el, 'share'); }
 
   function saveManual() {
     var m = ui.manual;

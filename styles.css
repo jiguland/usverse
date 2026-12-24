@@ -1302,22 +1302,36 @@ svg { display: block; }
 /* 다크 모드: 흰 배너 둘레를 미세한 빛 테두리로 정리해 배경과 이어지게 */
 [data-theme="dark"] .promo-banner { border-color: rgba(255, 255, 255, .08); box-shadow: none; }
 
-/* ───────── v9: 스토리 공유 카드 (9:16 PNG) 버튼 ───────── */
+/* ───────── v9: 스토리 공유 카드 (9:16 PNG) 버튼 · v12: 저장/공유 2버튼 분리 ───────── */
+.story-card-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 2px 0 12px;
+}
 .story-card-btn {
   width: 100%;
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  margin: 2px 0 12px;
-  padding: 12px 18px;
+  gap: 7px;
+  padding: 12px 14px;
   border-radius: 999px;
-  background: var(--ink);
-  color: var(--bg);
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: .005em;
+  white-space: nowrap;
   transition: transform .12s ease, opacity .15s ease;
+}
+.story-card-btn.is-primary {
+  background: var(--ink);
+  color: var(--bg);
+}
+.story-card-btn.is-ghost {
+  background: transparent;
+  color: var(--ink);
+  border: 1.4px solid var(--line-strong);
 }
 .story-card-btn svg { width: 18px; height: 18px; flex: none; opacity: .92; }
 .story-card-btn:active { transform: scale(.985); }

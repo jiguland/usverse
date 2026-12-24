@@ -59,7 +59,7 @@ eq(m4.energy.map(e => e.label).join(','), '수다력,텐션,눈치,결제력', '
 ok(m4.energy.every(e => e.value >= 28 && e.value <= 97), '에너지 범위');
 ok(m4.tip.indexOf('·') > 0 && /2차는/.test(m4.tip), '추천 문구');
 eq(m4.filename, 'usverse-story-group-4-2026-12-24.png', '파일명');
-eq(m4.shareText, '오늘 우리 모임도 몇 점일까?', '공유 문구');
+eq(m4.shareText, '오늘 우리 모임 몇 점일까?', '공유 문구');
 ok(!/NaN|undefined|null/.test(finite(m4)), '4인 NaN/undefined 없음');
 ok(!/1999-11-28|1995-01-14|1994-11-19|1994-05-07/.test(finite(m4)), '생년월일 원문 미노출');
 /* 결정론 */

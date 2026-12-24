@@ -835,7 +835,7 @@
       tip: tip,
       _angles: angles, _points: points,
       filename: 'usverse-story-group-' + n + '-' + dateStr + '.png',
-      shareText: '오늘 우리 모임도 몇 점일까?'
+      shareText: '오늘 우리 모임 몇 점일까?'
     };
   }
 
@@ -1557,13 +1557,24 @@
     a.style.display = 'none';
     document.body.appendChild(a);
     a.click();
+    /* 앵커는 잠시 뒤 정리하고, blob: URL 해제는 모바일에서 다운로드가 시작될 시간을 주도록 5초 뒤에 한다 */
     setTimeout(function () {
       if (a.parentNode) a.parentNode.removeChild(a);
+    }, 1000);
+    setTimeout(function () {
       try { URL.revokeObjectURL(url); } catch (e) { /* ignore */ }
-    }, 4000);
-    return Promise.resolve();
+    }, 5000);
+    return Promise.resolve('saved');
   }
 
+  /* 저장 전용: navigator.share 를 절대 호출하지 않고 PNG 다운로드만 트리거한다 */
+  function save(model) {
+    return renderBlob(model).then(function (blob) {
+      return downloadBlob(blob, model.filename || 'usverse-story-card.png');
+    });
+  }
+
+  /* 공유 전용: Web Share(파일) 지원 시 OS 공유 시트, 미지원/실패 시 다운로드 폴백 */
   function share(model) {
     return renderBlob(model).then(function (blob) {
       var filename = model.filename || 'usverse-story-card.png';
@@ -1578,11 +1589,17 @@
       } catch (e) { canShare = false; }
 
       if (canShare) {
-        return root.navigator.share({
+        var shareText = model.shareText || '오늘 너랑 나 몇 점?';
+        var shareUrl = model.shareUrl || '';
+        /* files 와 함께면 url 필드가 무시되는 앱이 많아 링크를 text 안에 직접 포함시킨다 */
+        if (shareUrl && shareText.indexOf(shareUrl) === -1) shareText += '\n' + shareUrl;
+        var payload = {
           files: [file],
           title: 'usverse · ' + (model.label || model.badge || '오늘의 궁합'),
-          text: model.shareText || '오늘 너랑 나 몇 점?'
-        }).then(function () { return 'share'; }, function (err) {
+          text: shareText
+        };
+        if (shareUrl) payload.url = shareUrl;
+        return root.navigator.share(payload).then(function () { return 'share'; }, function (err) {
           if (err && err.name === 'AbortError') return 'cancelled';
           return downloadBlob(blob, filename).then(function () { return 'download'; });
         });
@@ -1654,6 +1671,7 @@
     buildCanvas: buildCanvas,
     renderBlob: renderBlob,
     renderDataUrl: renderDataUrl,
+    save: save,
     share: share,
     models: { daily: dailyModel, mbti: mbtiModel, group: groupModel }
   };
