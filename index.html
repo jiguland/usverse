@@ -4,15 +4,20 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1">
   <meta name="theme-color" content="#FFFDF9">
-  <meta name="description" content="usverse(어스버스) — 우리 사이에도 매일 다른 우주가 있다. 오늘의 운세와 관계 궁합">
+  <title>usverse · 어스버스 — 오늘의 운세와 관계 궁합</title>
+  <meta name="description" content="usverse(어스버스) — 우리 사이에도 매일 다른 우주가 있다. 60갑자 일진으로 보는 오늘의 운세, 친구·연인과의 매일 궁합, 16 MBTI 궁합, 2~6인 모임 케미를 가입 없이 무료로.">
+  <meta name="application-name" content="usverse">
+  <link rel="canonical" href="https://usverse.kr/">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="usverse">
   <meta name="format-detection" content="telephone=no">
   <meta property="og:type" content="website">
+  <meta property="og:site_name" content="usverse">
+  <meta property="og:locale" content="ko_KR">
   <meta property="og:url" content="https://usverse.kr/">
-  <meta property="og:title" content="usverse · 어스버스">
+  <meta property="og:title" content="usverse · 어스버스 — 오늘의 운세와 관계 궁합">
   <meta property="og:description" content="우리 사이에도 매일 다른 우주가 있다 — 오늘의 운세와 관계 궁합">
   <meta property="og:image" content="https://usverse.kr/og-image.png">
   <meta property="og:image:width" content="1200">
@@ -20,8 +25,26 @@
   <meta property="og:image:type" content="image/png">
   <meta property="og:image:alt" content="usverse — 우리 사이에도 매일 다른 우주가 있다">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="usverse · 어스버스 — 오늘의 운세와 관계 궁합">
+  <meta name="twitter:description" content="60갑자 일진 오늘의 운세 · 매일 궁합 · MBTI 궁합 · 모임 케미">
   <meta name="twitter:image" content="https://usverse.kr/og-image.png">
-  <title>usverse · 어스버스</title>
+  <meta name="twitter:image:alt" content="usverse — 우리 사이에도 매일 다른 우주가 있다">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "usverse · 어스버스",
+    "alternateName": "어스버스",
+    "url": "https://usverse.kr/",
+    "image": "https://usverse.kr/og-image.png",
+    "description": "60갑자 일진으로 보는 오늘의 운세, 친구·연인과의 매일 궁합, 16 MBTI 궁합, 2~6인 모임 케미, 월간 무드 기록",
+    "applicationCategory": "LifestyleApplication",
+    "operatingSystem": "Web, Android, iOS",
+    "inLanguage": "ko-KR",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" },
+    "featureList": ["오늘의 운세", "매일 궁합", "MBTI 궁합", "모임 케미", "월간 무드 기록", "9:16 스토리 카드"]
+  }
+  </script>
   <link rel="manifest" href="manifest.json">
   <link rel="icon" type="image/png" sizes="64x64" href="favicon.png">
   <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
@@ -36,6 +59,16 @@
 <body>
   <div id="app">
     <header class="topbar" id="topbar" aria-label="상단 바"></header>
+    <!-- 정적 소개 문단(검색 크롤러용 폴백) — 앱이 부트되면 app.js init()에서 제거되어 실제 화면은 그대로다 -->
+    <div id="seo-intro" class="seo-intro">
+      <h1>usverse · 어스버스 — 오늘의 운세와 관계 궁합</h1>
+      <p>우리 사이에도 매일 다른 우주가 있다. 60갑자 일진으로 보는 오늘의 운세, 친구·연인과의 매일 궁합, 16가지 MBTI 궁합, 2~6명 모임 케미를 가입 없이 무료로 볼 수 있어요. 생년월일은 기기 밖으로 나가지 않고, 결과는 9:16 스토리 카드로 저장·공유할 수 있습니다.</p>
+    </div>
+    <style>
+      .seo-intro { padding: 28px 20px; max-width: 520px; margin: 0 auto; color: #5B5348; font-size: 14px; line-height: 1.65; }
+      .seo-intro h1 { margin: 0 0 8px; font-size: 20px; line-height: 1.35; color: #2B2118; letter-spacing: -0.02em; }
+      .seo-intro p { margin: 0; }
+    </style>
     <main id="view" class="view"></main>
     <!-- 쿠팡 파트너스 다이나믹 배너 · 메인 화면 공통 하단 (온보딩·시트에서는 숨김) -->
     <footer class="promo-foot" id="promo-foot" aria-label="쿠팡 파트너스" hidden>

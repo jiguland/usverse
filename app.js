@@ -2197,6 +2197,8 @@
 
   /* ───────── 시작 ───────── */
   function init() {
+    var seoIntro = document.getElementById('seo-intro');
+    if (seoIntro) seoIntro.remove();
     captureIconOriginals();
     initInviteFromUrl();
     /* 어스에 들어오면 항상 매일 궁합(가운데 탭)을 기본으로 보여준다 */

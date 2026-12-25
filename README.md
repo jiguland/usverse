@@ -19,6 +19,7 @@
 - **스토리 카드 디자인 통일 (v13)**: **매일 궁합·MBTI 궁합 카드도 v10 승인 시안의 디자인 언어로 통일** — usverse 워드마크·날짜·뱃지(`오늘의 매일 궁합`/`MBTI 궁합`)·제목(`나 × 상대이름`) · 2인 대칭 오르빗(캐릭터 유리 원·`나`/`상대` 뱃지·`MBTI · 오행`) + 중앙 점수 진행 링(0~100, MBTI는 `기본 85 · 오늘 +3` 캡션) + 하트 연결 아크 · Gowun Dodum 헤드라인 + 형광펜 하이라이트 · 2칸 유리 포인트 카드(매일: `오늘의 케미 포인트`/`조심할 포인트`, MBTI: `잘 맞는 포인트`/`부딪힐 포인트`) · `우리 둘의 오늘 밸런스` 4지표(케미·대화·텐션·안정감 — 두 사람의 일주 오행·지지·MBTI·오늘 일진에서 결정론적으로 계산) · 추천 스트립(`오늘의 추천`/`오늘의 팁`) · `오늘 너랑 나 몇 점?` + `usverse.kr` 푸터. 모임 케미 카드(v10)는 그대로 두고 공통 헬퍼만 재사용한다
 - **짧은 초대 링크 (v11)**: 초대 링크를 `https://usverse.kr/?c=USV-XXXX`(29자)로 단축. `?c=`로 들어오면 친구 코드 확인 시트(닉네임 없이 코드만) → `친구 추가` 시 `upsertProfile` + `acceptInvite(코드)`로 양방향 연결. 클라우드 동기화로 친구 코드가 새로 생기면 표시 중인 링크도 자동 갱신. 온보딩 전 신규 유저도 코드가 보존돼 가입 완료 후 시트가 뜨고, 예전 `?invite=…&uid=…` 링크는 그대로 호환된다.
 - **궁합 대칭성 수정 (v14)**: 서로 다른 기기에서 `지구 → 주디`와 `주디 → 지구`가 다른 점수(52 vs 60)·문구로 나오던 버그 수정 — ① 사주 궁합 기본 케미가 `elementRelation(상대, 나)` 방향으로 계산돼 상극이 `-6`(나를 누름)과 `+3`(내가 누름)으로 비대칭이던 문제, ② 지터·추천·조심·헤드라인 시드가 `생일·일주 id`를 호출 순서대로 이어 붙여 순서/기기 표현(생년월일 vs 초대 일주)에 따라 달라지던 문제. 두 사람을 일주·이름·캐릭터·MBTI 기반 결정론적 키로 정렬(`canonKeyOf`·`pairSeedKey`)해 **점수·기본 케미/오늘 기운/대화 호흡/밸런스 4지표·추천·조심·verdict·헤드라인·태그를 100% 대칭**으로 산출한다. `내 토 · 상대 목 / 나를 누르는 기운` ↔ `내 목 · 상대 토 / 내가 누르는 기운`처럼 조회자 시점 문구만 미러링. 오늘 일진 보정은 원래 두 사람 각각의 관계를 합산(대칭)하므로 그대로 유지.
+- **검색·공유 메타 (v15)**: title `usverse · 어스버스 — 오늘의 운세와 관계 궁합` · description · canonical · og:site_name/locale · twitter:title/description · JSON-LD(WebApplication) · `robots.txt` · `sitemap.xml` · 정적 `<h1>`+소개 문단(`#seo-intro`, `app.js` init에서 제거 → JS 실행 시 화면 그대로) · `privacy.html` 신설
 - 상단 바: 햄버거 · `usverse` 텍스트 워드마크 · 알림 벨(알림 시트를 열면 오늘의 운세·MBTI·궁합·한 줄 일기 안내, 본 뒤 빨간 점 해제)
 - **홈 화면에 추가 안내**: 설치 앱(standalone)이 아니면 실행할 때마다 바텀 시트로 안내 — 항상 큰 기본 버튼 `홈 화면에 추가하기`가 `오늘 그만 보기` / `다시 보지 않기` 위에 있다. Android Chrome은 `beforeinstallprompt`로 네이티브 설치 창, 설치 창이 없는 환경(iOS·인앱·PC 등)에서는 누르면 주소를 클립보드에 복사하고 인라인 설치 안내를 펼친다(토스트 `주소를 복사했어요 · Chrome/Safari에서 열어 주세요`). `오늘 그만 보기`(24시간) / `다시 보지 않기`(localStorage)
 
@@ -56,7 +57,7 @@ node test_card.js     # 166개 단언 통과 (모임 카드 v10 + 매일·MBTI �
 - 아이콘 — 실제 **U** 캐릭터 벡터를 크림 `#FFFDF9` 배경에 올린 `icon-512.png` · `icon-192.png` · `apple-touch-icon.png`(180) · `favicon.png`(64)
 - **동적 아이콘** — 저장된 내 캐릭터+색으로 `apple-touch-icon`(180) · `icon`(64·192)을 canvas PNG data URL로 덮어쓴다(`app.js` · `applyCharacterIcon`). 설정의 `내 캐릭터 아이콘 저장`은 512×512 `usverse-icon-{캐릭터}.png`를 내려준다. 초기화하거나 캐릭터가 없으면 위 정적 파일로 폴백
   - iOS Safari: `apple-touch-icon` 동적 반영(홈 화면에 추가 시). Android Chrome WebAPK는 `manifest.json`의 정적 아이콘(U)을 쓰므로 동적 아이콘 미반영
-- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v14`)
+- `sw.js` — 앱 셸 캐시(stale-while-revalidate)로 오프라인에서도 열림 · 홈 화면에 추가(설치) 가능 (캐시 버전 `usverse-v15`)
 - **OG 이미지** — `og-image.png` (1200×630, 실제 캐릭터 벡터 + Pretendard) · `index.html`에 Open Graph / Twitter `summary_large_image` 메타 (`og:image`·`twitter:image`에 `?v=4` 버전 쿼리로 카카오톡 캐시 갱신 유도)
 
 ## 클라우드 (Supabase Free · $0/mo · Northeast Asia (Seoul))
@@ -84,7 +85,7 @@ node test_card.js     # 166개 단언 통과 (모임 카드 v10 + 매일·MBTI �
 ## 파일
 
 ```
-index.html      앱 셸 (상단 바 · 드로어 · 시트 · 온보딩 컨테이너)
+index.html      앱 셸 (상단 바 · 드로어 · 시트 · 온보딩 컨테이너 · 검색 메타/JSON-LD)
 styles.css      라이트/다크 토큰, 모바일 퍼스트(max-width 440px)
 app.js          화면 렌더 · 상태(localStorage) · 이벤트
 saju.js         60갑자 일진 · 오행 · 지지 관계 · 운세/궁합/모임 케미 · 초대 인코딩
@@ -93,7 +94,9 @@ share-card.js   인스타 스토리 9:16(1080×1920) 결과 카드 PNG 생성 (C
 mbti.js         16유형 궁합 · 날짜 시드 자동 갱신
 vectors.js      A~Z × 5무드 SVG 벡터 130개 (viewBox 0 0 2000 2000)
 manifest.json   PWA 매니페스트
-sw.js           서비스 워커 (캐시 usverse-v14)
+sw.js           서비스 워커 (캐시 usverse-v15)
+privacy.html    개인정보처리방침 (Supabase 클라우드 동기화·쿠팡 파트너스 반영)
+robots.txt · sitemap.xml   검색 크롤러 안내
 icon-*.png · apple-touch-icon.png · favicon.png   PWA 아이콘
 og-image.png    공유 미리보기 이미지 (1200×630)
 test_engine.js  엔진 테스트 (node)
